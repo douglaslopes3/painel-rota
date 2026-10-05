@@ -68,7 +68,8 @@ Um por visão da hierarquia (`painel.niveis_gerados`), com o mês corrente e os 
 (recorte físico, conferido a cada execução), abre por duplo clique no Chrome ou Edge. Estrutura (D-47): cabeçalho (visão, dia do ciclo,
 dados até) · aviso de vendedores sem check-in · seletores de mês e de dia de rota, filtro por supervisor · **3 abas**: *Roteiro do dia*
 (faixa de semanas, uma linha de cards por período Dia/Semana/Mês, 2 gráficos por supervisor/vendedor, lojas do roteiro do dia), *Equipe no mês*
-(tabela por vendedor com CSV) e *Lojas do roteiro* (todas as lojas do mês com situação, filtros e CSV). Depois de editar o template, basta
+(tabela por vendedor) e *Lojas do roteiro* (todas as lojas do mês com situação e filtros); botões **PDF** e **Excel** exportam a aba ou o
+detalhe (pop-up) aberto, com os filtros da tela (D-55). Depois de editar o template, basta
 rodar o pipeline de novo.
 
 ## Documentação
