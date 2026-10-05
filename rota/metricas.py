@@ -33,6 +33,9 @@ def loja_mes(m: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
     L = fr[["ANO_MES", "COD_CLIENTE", "COD_VENDEDOR", "EXECUTIVO", "SUPERVISOR", "N3_COD", "N2_COD", "N1_COD", "CANAL", "CONTROLA_VISITA",
             "DATA_ROTA", "CIDADE", "NET_SALES_26", "FREQ_26"]].copy()
+    # D-54: a semana planejada da loja = a semana do calendário (`calendario.semana`) que contém a data da rota
+    sem = m["DIM_CALENDARIO"][["DATA", "SEMANA_INICIO", "SEMANA_FIM"]].rename(columns={"DATA": "DATA_ROTA"})
+    L = L.merge(sem, on="DATA_ROTA", how="left")
     for t in (no_dia, no_mes, fora, jan, mes):
         L = L.merge(t, on=ch, how="left")
     L["VISITA_NO_DIA"] = L["VISITA_NO_DIA"].fillna(False).astype(bool) & L["CONTROLA_VISITA"]
@@ -49,15 +52,25 @@ def kpis(L: pd.DataFrame, fv: pd.DataFrame, fp: pd.DataFrame, dias, por: str | N
     """Indicadores das lojas cuja DATA DE ROTA cai em `dias` (um dia, a semana até o dia, o mês até o dia).
     `por` = coluna de agrupamento (COD_VENDEDOR, N3_COD…); None devolve uma linha só, com o total.
 
+    D-54 · VISITADAS_NA_SEMANA = lojas com visita em qualquer dia da SEMANA PLANEJADA (a semana da data da rota), até o último
+    dia do período; FORA_DA_SEMANA = lojas visitadas no período num dia fora da semana planejada delas (cada loja conta 1 vez).
+
     `criterio` (padrão: `regras.pedido.criterio`, D-25) decide o que é "com pedido" e "contato":
-      mes    -> a loja tem pedido válido NO MÊS até o último dia do período; "visitada" = visita em qualquer dia do mês
-                até essa data (a mesma lógica da aderência, D-03);
+      mes    -> a loja tem pedido válido NO MÊS até o último dia do período; "visitada" (visita + pedido, sem contato) = visita
+                na semana planejada até essa data (D-54). VISITADAS_ATE_A_DATA segue = qualquer dia do mês (aderência D-03, só log);
       janela -> regra do protótipo 2: pedido no dia da rota ou até N dias corridos depois; "visitada" = no dia da rota."""
     criterio = criterio or CFG["regras"]["pedido"]["criterio"]
     dias = pd.DatetimeIndex(pd.to_datetime(list(dias)))
     ate = dias.max()
     L = L.assign(_G="TOTAL") if por is None else L.rename(columns={por: "_G"})
     P = L[L["DATA_ROTA"].isin(dias)].copy()
+    # D-54: visitas de lojas da rota com a semana planejada da loja ao lado
+    vs = fv[fv["NA_ROTA"] & fv["CONTA_COMO_VISITA"]][["ANO_MES", "COD_CLIENTE", "DATA"]].merge(
+        L[["ANO_MES", "COD_CLIENTE", "SEMANA_INICIO", "SEMANA_FIM", "_G", "CONTROLA_VISITA"]], on=["ANO_MES", "COD_CLIENTE"])
+    vs["_NA_SEMANA"] = (vs["DATA"] >= vs["SEMANA_INICIO"]) & (vs["DATA"] <= vs["SEMANA_FIM"])
+    na_sem = vs[vs["_NA_SEMANA"] & (vs["DATA"] <= ate)][["ANO_MES", "COD_CLIENTE"]].drop_duplicates().assign(_VSEM=True)
+    P = P.merge(na_sem, on=["ANO_MES", "COD_CLIENTE"], how="left")
+    P["_VSEM"] = P["_VSEM"].fillna(False).astype(bool) & P["CONTROLA_VISITA"]
 
     if criterio == "mes":
         ped = fp[fp["NA_ROTA"] & fp["VALIDO"] & (fp["DATA_EMISSAO"] <= ate) & (fp["ANO_MES"] == ate.strftime("%Y-%m"))]
@@ -70,10 +83,12 @@ def kpis(L: pd.DataFrame, fv: pd.DataFrame, fp: pd.DataFrame, dias, por: str | N
     else:
         raise ValueError(f"regras.pedido.criterio invalido: {criterio!r} (use 'mes' ou 'janela')")
     P[["_VAL", "_QTD"]] = P[["_VAL", "_QTD"]].fillna(0.0)
-    P["_VP"], P["_NADA"] = P["_VIS"] & P["_PED"], ~P["_VIS"] & ~P["_PED"]
+    contato = P["_VSEM"] if criterio == "mes" else P["_VIS"]
+    P["_VP"], P["_NADA"] = contato & P["_PED"], ~contato & ~P["_PED"]
     pres, tel = P[P["CONTROLA_VISITA"]], P[~P["CONTROLA_VISITA"]]
 
     k = pres.groupby("_G").agg(ROTEIRO=("COD_CLIENTE", "size"), VISITADAS_NO_DIA=("VISITA_NO_DIA", "sum"), VISITADAS_ATE_A_DATA=("_VIS", "sum"),
+                               VISITADAS_NA_SEMANA=("_VSEM", "sum"),
                                COM_PEDIDO=("_PED", "sum"), VISITA_E_PEDIDO=("_VP", "sum"), SEM_CONTATO=("_NADA", "sum"),
                                VALOR_PEDIDOS=("_VAL", "sum"), QTD_SOLICITADA=("_QTD", "sum"))
     kt = tel.groupby("_G").agg(TEL_ROTEIRO=("COD_CLIENTE", "size"), TEL_COM_PEDIDO=("_PED", "sum"),
@@ -82,14 +97,18 @@ def kpis(L: pd.DataFrame, fv: pd.DataFrame, fp: pd.DataFrame, dias, por: str | N
     v = fv[fv["NA_ROTA"] & fv["CONTA_COMO_VISITA"] & ~fv["NO_DIA_DA_ROTA"] & fv["DATA"].isin(dias)]
     donos = L[L["CONTROLA_VISITA"]][["ANO_MES", "COD_CLIENTE", "_G"]]
     kf = v[["ANO_MES", "COD_CLIENTE"]].drop_duplicates().merge(donos, on=["ANO_MES", "COD_CLIENTE"]).groupby("_G").size().rename("FORA_DO_ROTEIRO")
+    # D-54 · fora da semana: loja (com controle de visita) visitada, dentro do período, num dia fora da semana planejada dela
+    fs = vs[~vs["_NA_SEMANA"] & vs["CONTROLA_VISITA"] & vs["DATA"].isin(dias)]
+    ks = fs[["ANO_MES", "COD_CLIENTE", "_G"]].drop_duplicates().groupby("_G").size().rename("FORA_DA_SEMANA")
 
-    out = pd.concat([k, kt, kf], axis=1).fillna(0)
+    out = pd.concat([k, kt, kf, ks], axis=1).fillna(0)
     for c in out.columns:
         if "VALOR" not in c and "QTD" not in c:
             out[c] = out[c].astype(int)
     out["NAO_ATENDIDAS"] = out["ROTEIRO"] - out["VISITADAS_NO_DIA"]
     out["TOTAL_VISITADAS"] = out["VISITADAS_NO_DIA"] + out["FORA_DO_ROTEIRO"]
     out["PCT_VISITA_NO_DIA"] = (100 * out["VISITADAS_NO_DIA"] / out["ROTEIRO"]).where(out["ROTEIRO"] > 0)
+    out["PCT_VISITA_NA_SEMANA"] = (100 * out["VISITADAS_NA_SEMANA"] / out["ROTEIRO"]).where(out["ROTEIRO"] > 0)
     out["PCT_ADERENCIA"] = (100 * out["VISITADAS_ATE_A_DATA"] / out["ROTEIRO"]).where(out["ROTEIRO"] > 0)
     out["PCT_POSITIVACAO"] = (100 * out["COM_PEDIDO"] / out["ROTEIRO"]).where(out["ROTEIRO"] > 0)
     return out.rename_axis(por or "GRUPO").reset_index()

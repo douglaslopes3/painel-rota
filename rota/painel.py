@@ -20,7 +20,7 @@ from . import metricas
 from .transform import calendario
 from .utils.config import CFG
 
-COLS = ["ROTEIRO", "VISITADAS_NO_DIA", "FORA_DO_ROTEIRO", "VISITADAS_ATE_A_DATA", "COM_PEDIDO", "VISITA_E_PEDIDO", "SEM_CONTATO",
+COLS = ["ROTEIRO", "VISITADAS_NA_SEMANA", "FORA_DA_SEMANA", "COM_PEDIDO", "VISITA_E_PEDIDO", "SEM_CONTATO",     # D-54: visita na semana planejada
         "VALOR_PEDIDOS", "TEL_ROTEIRO", "TEL_COM_PEDIDO", "TEL_VALOR_PEDIDOS", "VISITAS_COM_PAR", "MINUTOS_SOMA",      # D-35: valor no painel; quantidade fora
         *metricas.SELLIN_COLS]                                                                                        # D-44: sell-in do BI, lojas da rota
 _DECIMAIS = {"VALOR_PEDIDOS", "TEL_VALOR_PEDIDOS", "MINUTOS_SOMA", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI"}
@@ -150,6 +150,9 @@ def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: 
         "dias": [{"d": f"{r.DATA:%Y-%m-%d}", "dm": int(r.DATA.day), "lab": f"{r.DATA:%d/%m}", "dow": r.DIA_SEMANA, "n": int(r.N_DIA_CICLO),
                   "futuro": bool(r.DATA > ate), "sem": None if pd.isna(r.SEMANA_NOME) else str(r.SEMANA_NOME),
                   "sem_ini": f"{max(r.SEMANA_INICIO, r.DATA.replace(day=1)):%d/%m}", "sem_fim": f"{r.SEMANA_FIM:%d/%m}",
+                  # D-54: semana planejada das lojas com rota neste dia, em dia do mes (de si a sf), recortada ao mes
+                  "si": int(max(r.SEMANA_INICIO, r.DATA.replace(day=1)).day),
+                  "sf": int(min(r.SEMANA_FIM, r.DATA + pd.offsets.MonthEnd(0)).day),
                   "peso_sem": _pesos_do_dia(P["pesos"], r.SEMANA_NOME)[0], "peso_acum": _pesos_do_dia(P["pesos"], r.SEMANA_NOME)[1]}
                  for r in P["dias_rota"].itertuples(index=False)],
         "sups": [{"cod": r.N3_COD, "nome": r.N3_NOME.title()} for r in sups.itertuples(index=False)],
@@ -158,6 +161,12 @@ def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: 
         "lojas_cols": ["cod", "nome", "cidade", "vend", "dia", "pres", "vis[dia_do_mes, min, n_checkins]", "ped[dia_do_mes, valor, n_pedidos]",
                        "fat[dia_do_mes, receita_liquida]"], "lojas": lj,
     }
+
+
+def _na_semana(l: list, dias: list[dict], ate_dm: int) -> bool:
+    """D-54 · a loja `l` (linha de J["lojas"]) tem visita na semana planejada (dias si..sf do seu dia de rota) até o dia `ate_dm`."""
+    d = dias[l[4]]
+    return any(d["si"] <= v[0] <= min(d["sf"], ate_dm) for v in l[6])
 
 
 def validar(J: dict, P: dict, dv: pd.DataFrame, visao: dict) -> None:
@@ -177,14 +186,18 @@ def validar(J: dict, P: dict, dv: pd.DataFrame, visao: dict) -> None:
     for i, d in enumerate(J["dias"]):
         do_dia = [l for l in J["lojas"] if l[4] == i]
         pres = [l for l in do_dia if l[5]]
-        conta = {"ROTEIRO": len(pres), "TEL_ROTEIRO": len(do_dia) - len(pres), "VISITADAS_NO_DIA": sum(any(v[0] == d["dm"] for v in l[6]) for l in pres)}
+        conta = {"ROTEIRO": len(pres), "TEL_ROTEIRO": len(do_dia) - len(pres), "VISITADAS_NA_SEMANA": sum(_na_semana(l, J["dias"], d["dm"]) for l in pres)}
         if J["meta"]["criterio_pedido"] == "mes":
             conta["COM_PEDIDO"] = sum(any(p[0] <= d["dm"] for p in l[7]) for l in pres)
-            conta["VISITADAS_ATE_A_DATA"] = sum(any(v[0] <= d["dm"] for v in l[6]) for l in pres)
         for c, n in conta.items():
             soma = sum(v[C[c]] for v in J["agg"]["dia"][i])
             if soma != n:
                 raise PainelInvalido(f"'{rot}', {d['lab']}: {c} dos cards ({soma}) diferente da lista de lojas ({n}).")
+        # D-54: no mes ate o dia, visitadas na semana planejada = lojas presenciais vencidas com visita na propria semana ate o dia
+        n = sum(_na_semana(l, J["dias"], d["dm"]) for l in J["lojas"] if l[5] and l[4] <= i)
+        soma = sum(v[C["VISITADAS_NA_SEMANA"]] for v in J["agg"]["mes"][i])
+        if soma != n:
+            raise PainelInvalido(f"'{rot}', {d['lab']}: VISITADAS_NA_SEMANA do mes nos cards ({soma}) diferente da lista de lojas ({n}).")
         if J["meta"]["sellin"]:                                                   # D-44: faturado do mes nos cards = soma do faturado das lojas
             cards = sum(v[C["FATURADO_SI"]] for v in J["agg"]["mes"][i])
             lista = sum(f[1] for l in J["lojas"] for f in l[8] if f[0] <= d["dm"])

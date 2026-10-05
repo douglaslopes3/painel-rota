@@ -179,6 +179,25 @@ def test_aderencia_no_mes_conta_visita_em_qualquer_dia_sobre_o_roteiro_vencido()
     assert (a5.ROTEIRO_VENCIDO, a5.VISITADAS_NO_MES) == (2, 1) and (a7.ROTEIRO_VENCIDO, a7.VISITADAS_NO_MES, a7.PCT_ADERENCIA_MES) == (3, 3, 100.0)
 
 
+def test_visita_vale_em_qualquer_dia_da_semana_planejada_ate_a_data():
+    """D-54. Semanas de outubro: S1 = 01..07, S2 = 08..14. Loja 2 (rota 05/10) visitada em 07/10: mesma semana, DEPOIS do dia, conta
+    a partir de 07/10. Extra: loja 4 (rota 09/10, S2) visitada em 08/10, ANTES do dia e na mesma semana: conta; loja 3 (rota 06/10, S1)
+    visitada também em 13/10: segue na semana (06/10) e entra 1 vez em fora da semana no período que contém 13/10."""
+    k6 = metricas.kpis(L, FV, FP, pd.date_range("2026-10-01", "2026-10-06")).iloc[0]
+    k7 = metricas.kpis(L, FV, FP, pd.date_range("2026-10-01", "2026-10-07")).iloc[0]
+    assert (k6.ROTEIRO, k6.VISITADAS_NA_SEMANA, k7.ROTEIRO, k7.VISITADAS_NA_SEMANA, k7.FORA_DA_SEMANA) == (3, 2, 3, 3, 0)   # o corte e o dia selecionado
+    base = FV[FV.COD_CLIENTE == "3"].iloc[[0]]
+    extra = pd.concat([base.assign(COD_CLIENTE="4", DATA=T("2026-10-08"), NO_DIA_DA_ROTA=False),
+                       base.assign(DATA=T("2026-10-13"), NO_DIA_DA_ROTA=False)], ignore_index=True)
+    fv2 = pd.concat([FV, extra], ignore_index=True)
+    s2 = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-08", "2026-10-14")).iloc[0]         # semana S2: roteiro = loja 4
+    m14 = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-01", "2026-10-14")).iloc[0]
+    assert (s2.ROTEIRO, s2.VISITADAS_NA_SEMANA, s2.FORA_DA_SEMANA) == (1, 1, 1)                 # fora da semana = a loja 3 em 13/10
+    assert (m14.ROTEIRO, m14.VISITADAS_NA_SEMANA, m14.FORA_DA_SEMANA, m14.SEM_CONTATO) == (4, 4, 1, 0)
+    k8 = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-01", "2026-10-08")).iloc[0]
+    assert (k8.ROTEIRO, k8.VISITADAS_NA_SEMANA) == (3, 3)                                       # loja 4 ainda nao vencida em 08/10
+
+
 def test_cliente_fora_da_rota_fica_na_fato_marcado_e_nao_entra_em_indicador():
     v9 = FV[FV.COD_CLIENTE == "9"].iloc[0]
     assert not v9.NA_ROTA and "9" not in set(L.COD_CLIENTE) and M["FATO_PEDIDO"].query("COD_CLIENTE == '8'").NA_ROTA.iloc[0] == False   # noqa: E712
@@ -208,7 +227,8 @@ def test_painel_so_leva_a_visao_e_os_cards_fecham_com_a_lista():
     assert [d["lab"] for d in J["dias"]] == ["05/10", "06/10", "09/10"] and [d["futuro"] for d in J["dias"]] == [False, False, True]
     C = {c: i for i, c in enumerate(J["cols"])}
     mes_0610 = J["agg"]["mes"][1][0]                                          # mês até 06/10, vendedor 101
-    assert (mes_0610[C["ROTEIRO"]], mes_0610[C["VISITADAS_NO_DIA"]], mes_0610[C["COM_PEDIDO"]], mes_0610[C["VALOR_PEDIDOS"]]) == (3, 2, 1, 100.0)      # sem o Bloqueado (D-33)
+    assert (mes_0610[C["ROTEIRO"]], mes_0610[C["VISITADAS_NA_SEMANA"]], mes_0610[C["COM_PEDIDO"]], mes_0610[C["VALOR_PEDIDOS"]]) == (3, 2, 1, 100.0)      # sem o Bloqueado (D-33)
+    assert {"VISITADAS_NA_SEMANA", "FORA_DA_SEMANA", "VISITA_E_PEDIDO", "SEM_CONTATO"} <= set(J["cols"])     # D-54: o detalhe dos cards depende delas
     assert "QTD_SOLICITADA" not in J["cols"] and J["horarios"][0][0] == ["09:00", "15:05"]     # D-35: o painel leva o valor; a quantidade saiu
 
 
@@ -384,7 +404,8 @@ def test_mes_fechado_e_corrente_no_mesmo_painel_com_nome_da_epoca():
     assert js["meta"]["dados_ate"] == "2026-09-30" and [d["lab"] for d in js["dias"]] == ["07/09", "08/09", "14/09"]
     C = {c: i for i, c in enumerate(js["cols"])}
     i101 = [x["cod"] for x in js["vend"]].index("101")
-    assert [js["agg"]["mes"][2][i101][C[k]] for k in ("ROTEIRO", "VISITADAS_ATE_A_DATA", "COM_PEDIDO")] == [2, 1, 1]   # setembro inteiro do 101
+    # setembro inteiro do 101: a loja 1 (rota 07/09, S1) so foi visitada em 09/09 (S2) -> fora da semana, nao conta (D-54)
+    assert [js["agg"]["mes"][2][i101][C[k]] for k in ("ROTEIRO", "VISITADAS_NA_SEMANA", "FORA_DA_SEMANA", "COM_PEDIDO")] == [2, 0, 1, 1]
     for mes_i in (0, 1):
         tot = {r: painel.totais(j[mes_i]) for r, j in Js.items()}
         assert painel.conferir_niveis(tot, [V_SUP, V_TEL, V_HEAD]) == []

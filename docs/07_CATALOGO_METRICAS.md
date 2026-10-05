@@ -30,6 +30,25 @@ Também ficam na LOJA_MES, por loja: `DIAS_VISITADOS`, `PRIMEIRA/ULTIMA_VISITA`,
 Fora do escopo desta fase (D-09 / GAPs): volume em kg, tempo de deslocamento, registro do contato telefônico, radar "Minha equipe",
 "prioridades de ação". Receita líquida e meta entraram pelo sell-in do BI (D-44, abaixo).
 
+## Visita na semana planejada (D-54, 05/10/2026) — vale no painel desde então
+
+Substitui, NO PAINEL, "Visitadas no dia da rota", "Já visitadas no mês / Aderência no mês" e "Fora do roteiro" (as colunas antigas
+seguem calculadas em `kpis`, para o log e a camada curada). Semana planejada da loja = a semana do calendário (`calendario.semana`,
+hoje `faixa_do_mes`: S1 = 1 a 7 ... S4 = 22 a 31) que contém a DATA_ROTA dela.
+
+| Métrica | Definição | Origem |
+|---|---|---|
+| **Visitadas na semana planejada** | lojas do roteiro (data da rota no período, até o dia selecionado) com visita válida em qualquer dia da semana da rota delas, antes ou depois do dia da rota, até o dia selecionado | rota + check-ins |
+| **% na semana** | Visitadas na semana planejada ÷ Roteiro | — |
+| **Sem visita na semana** | Roteiro − Visitadas na semana planejada | — |
+| **Lojas com visita fora da semana** (tela: "C/ visita fora da sem.") | lojas (com controle de visita) visitadas, dentro do período, num dia fora da semana planejada delas — cada loja conta 1 vez (mesma lógica do antigo "fora do roteiro"). Inclui loja que TAMBÉM teve visita na semana; por isso difere da situação "Fora da semana" da aba Lojas (só fora) | check-ins |
+| **Visita + pedido** · **Sem contato** | critério `mes`: visita na semana planejada E pedido no mês até a data · nem uma nem outro | — |
+| **Situação da loja** (aba Lojas, pop-up) | rota vencida: **atendida na semana** (visita na semana planejada até o dia) · **fora da semana** (visitada no mês só fora dela; não conta como visita) · **sem atendimento** (nenhuma visita no mês); **por vir** = rota depois do dia. Telefone: o mesmo, pelo pedido | — |
+
+Setembro/2026 até 29/09 (visão do head, 2.530 lojas presenciais com rota vencida): no dia da rota 779 (30,8%) · **na semana planejada
+1.009 (39,9%)** · qualquer dia do mês 1.418 (56,0%). Fora da semana 654 lojas (fora do roteiro era 988). Na aba Lojas: 1.027 atendidas
+na semana (com telefone), 454 só fora da semana, 1.319 sem atendimento.
+
 ## Regras revistas em 18/09/2026 (D-31 a D-36)
 
 Visita: qualquer check-in ou check-out do dia conta, sem duração mínima (D-31, D-34), **exceto em sábado, domingo e feriado** (D-32 — lista
