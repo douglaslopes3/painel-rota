@@ -298,7 +298,8 @@ def test_pesos_do_sellin_mal_declarados_abortam():
 
 
 # sell-in sintetico: orcado das lojas 1..5 (a 99 esta fora da rota e nao entra), faturado com uma devolucao, carteira de hoje
-SI = {"cliente": pd.DataFrame({"COD_CLIENTE": ["1", "2", "3", "4", "5", "99"], "ORCADO": [100.0, 100.0, 0.0, 200.0, 100.0, 1000.0]}),
+SI = {"cliente": pd.DataFrame({"COD_CLIENTE": ["1", "2", "3", "4", "5", "99"], "ORCADO": [100.0, 100.0, 0.0, 200.0, 100.0, 1000.0],
+                               "RECEITA_LY": [80.0, 0.0, None, 40.0, 10.0, 999.0]}),
       "faturado": pd.DataFrame({"COD_CLIENTE": ["1", "1", "4", "99"], "RECEITA": [50.0, -10.0, 30.0, 500.0],
                                 "DATA_FATURAMENTO": pd.to_datetime(["2026-10-05", "2026-10-08", "2026-10-06", "2026-10-05"])}),
       "carteira": pd.DataFrame({"COD_CLIENTE": ["2", "5", "99"], "CARTEIRA": [40.0, 20.0, 700.0]})}
@@ -314,6 +315,8 @@ def test_sellin_so_lojas_da_rota_com_meta_pelos_pesos_das_semanas():
     assert (m6["LOJAS_SI"], m6["ORCADO_SI"], m6["META_SI"], m6["FATURADO_SI"], m6["CARTEIRA_SI"], m6["LOJAS_FATURADAS_SI"]) == (4, 400, 120, 80, 40, 2)
     assert (m9["META_SI"], m9["FATURADO_SI"]) == (240, 70) and (s9["META_SI"], s9["FATURADO_SI"], s9["CARTEIRA_SI"], s9["LOJAS_FATURADAS_SI"]) == (120, -10, 0, 0)
     assert PS["agg"]["mes"][1].loc["136"]["CARTEIRA_SI"] == 20 and "FATURADO_SI" in C
+    # D-56: LY = mes inteiro do ano anterior, so lojas da rota (a 99 fica fora; LY vazio = 0), o mesmo em qualquer dia do mes
+    assert (m6["LY_SI"], m9["LY_SI"], PS["agg"]["mes"][1].loc["136"]["LY_SI"]) == (120, 120, 10) and "LY_SI" in C
     # faixa de semanas (D-47 ajuste): em 06/10 (S1) nao ha faixa anterior; em 09/10 (S2) a faixa S1-S2 = S1 (ate 07/10) + S2 no que e somavel
     fx6, fx9 = PS["agg"]["fx"][1], PS["agg"]["fx"][2]
     assert fx6 == {} and list(fx9) == ["S1"]
@@ -326,7 +329,7 @@ def test_sellin_so_lojas_da_rota_com_meta_pelos_pesos_das_semanas():
     for v in (V_SUP, V_TEL, V_HEAD):
         painel.validar(Js[v["ROTULO"]], PS, DV, v)                            # faturado dos cards = faturado da lista de lojas
     tot = {r: painel.totais(j) for r, j in Js.items()}
-    assert painel.conferir_niveis(tot, [V_SUP, V_TEL, V_HEAD]) == [] and tot[V_HEAD["ROTULO"]]["ORCADO_SI"] == 500
+    assert painel.conferir_niveis(tot, [V_SUP, V_TEL, V_HEAD]) == [] and tot[V_HEAD["ROTULO"]]["ORCADO_SI"] == 500 and tot[V_HEAD["ROTULO"]]["LY_SI"] == 130
     J = Js[V_HEAD["ROTULO"]]
     assert J["meta"]["sellin"]["pesos"]["S1"] == 30 and [(d["sem"], d["peso_acum"]) for d in J["dias"]] == [("S1", 30), ("S1", 30), ("S2", 60)]
 

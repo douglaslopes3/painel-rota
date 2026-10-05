@@ -23,7 +23,7 @@ from .utils.config import CFG
 COLS = ["ROTEIRO", "VISITADAS_NA_SEMANA", "FORA_DA_SEMANA", "COM_PEDIDO", "VISITA_E_PEDIDO", "SEM_CONTATO",     # D-54: visita na semana planejada
         "VALOR_PEDIDOS", "TEL_ROTEIRO", "TEL_COM_PEDIDO", "TEL_VALOR_PEDIDOS", "VISITAS_COM_PAR", "MINUTOS_SOMA",      # D-35: valor no painel; quantidade fora
         *metricas.SELLIN_COLS]                                                                                        # D-44: sell-in do BI, lojas da rota
-_DECIMAIS = {"VALOR_PEDIDOS", "TEL_VALOR_PEDIDOS", "MINUTOS_SOMA", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI"}
+_DECIMAIS = {"VALOR_PEDIDOS", "TEL_VALOR_PEDIDOS", "MINUTOS_SOMA", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI", "LY_SI"}
 _SOMAVEIS = [c for c in COLS if c not in _DECIMAIS]
 _MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
 

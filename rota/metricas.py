@@ -156,13 +156,15 @@ def diario_vendedor(L: pd.DataFrame, fv: pd.DataFrame, fp: pd.DataFrame) -> pd.D
     return out.merge(jornada_dia(fv), on=["DATA", "COD_VENDEDOR"], how="left")
 
 
-SELLIN_COLS = ["LOJAS_SI", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI", "LOJAS_FATURADAS_SI"]
+SELLIN_COLS = ["LOJAS_SI", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI", "LOJAS_FATURADAS_SI", "LY_SI"]
 
 
 def sellin(L: pd.DataFrame, si: dict | None, dias, meta_pct: float, com_carteira: bool, por: str = "COD_VENDEDOR") -> pd.DataFrame:
     """D-44 · Sell-in do BI, SÓ das lojas da rota (a loja é do vendedor da rota), num período (`dias`):
     orçado do mês, meta do período (= orçado × `meta_pct`/100), faturado no período (data de faturamento, com as devoluções
-    como o BI traz), carteira em aberto HOJE (só quando `com_carteira`) e lojas com faturado líquido > 0 no período."""
+    como o BI traz), carteira em aberto HOJE (só quando `com_carteira`) e lojas com faturado líquido > 0 no período.
+    D-56: LY_SI = `Receita Líquida LY` do export de cliente do BI = o MÊS INTEIRO do ano anterior (não há LY por dia); o painel
+    só o mostra no período Mês."""
     donos = L[["COD_CLIENTE", por]].drop_duplicates("COD_CLIENTE")
     base = donos.groupby(por).size().rename("LOJAS_SI").to_frame()
     if si is None:
@@ -179,4 +181,9 @@ def sellin(L: pd.DataFrame, si: dict | None, dias, meta_pct: float, com_carteira
     out = out.join(si["carteira"][["COD_CLIENTE", "CARTEIRA"]].merge(donos, on="COD_CLIENTE").groupby(por)["CARTEIRA"].sum().rename("CARTEIRA_SI") if com_carteira
                    else pd.Series(dtype=float, name="CARTEIRA_SI"))
     out = out.join((por_loja > 0).groupby(level=0).sum().rename("LOJAS_FATURADAS_SI"))
+    if "RECEITA_LY" in si["cliente"]:
+        ly = si["cliente"][["COD_CLIENTE", "RECEITA_LY"]].merge(donos, on="COD_CLIENTE")
+        out = out.join(ly.groupby(por)["RECEITA_LY"].sum().rename("LY_SI"))
+    else:
+        out["LY_SI"] = 0.0
     return out.fillna(0.0)[SELLIN_COLS].rename_axis(por).reset_index()

@@ -77,8 +77,9 @@ regras atuais, `ferramentas/reconciliar_prototipo2.py` passa a apontar diferenç
 | Carteira | Σ `CARTEIRA` dos pedidos em aberto na data do export (só no dia mais recente do painel) | mês |
 | % do orçado com carteira | (faturado + carteira) ÷ orçado | mês, tabela |
 | Lojas faturadas | lojas com faturado líquido > 0 no mês ÷ lojas da rota | mês |
+| LY (D-56) | Σ `RECEITA_LY` (export de cliente do BI) das lojas da rota = mês INTEIRO do ano anterior · % do LY = faturado até a data ÷ LY | mês, tabela, pop-up |
 
-A loja é do vendedor da ROTA (não do N4 do BI — iguais em 100% em set/26). Semana = semana do mês (`calendario.semanas_do_mes`); `LY` não entra.
+A loja é do vendedor da ROTA (não do N4 do BI — iguais em 100% em set/26). Semana = semana do mês (`calendario.semanas_do_mes`); `LY` entra só no período Mês, como mês inteiro (D-56).
 Conferências: faturado dos cards = Σ faturado da lista de lojas; lojas do sell-in = lojas da visão; supervisores somam gerente e head.
 
 ## Reconciliação com o protótipo 2 (aceite da Fase 2)
