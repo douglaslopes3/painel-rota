@@ -228,7 +228,7 @@ input.busca{min-width:320px;border:2px solid var(--azul);font-weight:600}
 
 <script>
 /*__PAINEL_DADOS__*/
-var PAY=null, D=null, C={}, MES=0, DAY=0, SUP=-1, ESC='dia', TAB='dia', SORT={k:'ROTEIRO',dir:-1}, FILT='todas', CANAL='todos', OPEN={}, ALLOPEN=false, ST='todas', CANAL2='todos', VEND=-1, SORT2={k:'sit',dir:1}, LIM=25, LIMPASSO=25, FXA=null;
+var PAY=null, D=null, C={}, MES=0, DAY=0, SUP=-1, ESC='dia', TAB='dia', SORT={k:'ROTEIRO',dir:-1}, FILT='todas', CANAL='todos', OPEN={}, ALLOPEN=false, ST='todas', CANAL2='todos', VEND=-1, SORT2={k:'rota',dir:1}, LIM=25, LIMPASSO=25, FXA=null, DET=null, MS={k:null,dir:1};
 var ICO={alerta:'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L2 20h20L12 3z"/><path d="M12 10v5"/><circle cx="12" cy="17.5" r=".9" fill="currentColor"/></svg>',
   cadeado:'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   seta:'<svg class="ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>'};
@@ -470,20 +470,26 @@ function renderLojasMes(){var d=D.dias[DAY],vis=vendDaVisao();
   c.innerHTML=ok?'':ICO.alerta+'<div><b>Conferência:</b> a lista dá '+n0(pv)+' lojas presenciais com rota vencida e '+n0(pa)+' atendidas; os cards do mês dizem '+n0(s.ROTEIRO)+' e '+n0(s.VISITADAS_ATE_A_DATA)+'. Avise quem mantém o painel.</div>';}
 /* detalhe em pop-up (D-47 ajustes): clique num vendedor/supervisor no grafico ou na tabela */
 function kg(l,v,sub){return '<div class="kg"><div class="l">'+l+'</div><div class="v">'+v+(sub?' <small>'+sub+'</small>':'')+'</div></div>';}
-function abrirDetalhe(det){var tipo=det.split(':')[0],i=+det.split(':')[1],d=D.dias[DAY],idx=tipo==='v'?[i]:D.vend.map(function(v,j){return v.sup===i?j:-1;}).filter(function(j){return j>=0;});
+/* ordenacao das tabelas do detalhe: clique no cabecalho; MS.k=null = ordem padrao (roteiro / data da rota) */
+function thM(k,l,c){return '<th class="'+(c||'')+'" data-km="'+k+'">'+l+' <span class="ar">'+(MS.k===k?(MS.dir===1?'&#9650;':'&#9660;'):'')+'</span></th>';}
+function ordenarM(rows,f){if(MS.k===null)return rows;return rows.slice().sort(function(a,b){var x=f(a,MS.k),y=f(b,MS.k);
+  if(typeof x==='string'||typeof y==='string')return String(x||'').localeCompare(String(y||''),'pt-BR')*MS.dir;
+  x=x==null||isNaN(x)?-Infinity:x;y=y==null||isNaN(y)?-Infinity:y;return x===y?0:(x<y?-1:1)*MS.dir;});}
+function abrirDetalhe(det){DET=det;var tipo=det.split(':')[0],i=+det.split(':')[1],d=D.dias[DAY],idx=tipo==='v'?[i]:D.vend.map(function(v,j){return v.sup===i?j:-1;}).filter(function(j){return j>=0;});
   var s=derivar(somar(ESC,DAY,idx)),nome=tipo==='v'?D.vend[i].nome:D.sups[i].nome,per={dia:'somente '+d.lab,sem:(d.sem?d.sem+' · ':'')+'de '+d.sem_ini+' até '+d.lab,fx:faixaLab()+' · de '+faixaIni()+' até '+d.lab,mes:'de 01/'+d.d.slice(5,7)+' até '+d.lab}[ESC];
   var h='<div class="mhead"><div><h3>'+esc(nome)+'</h3><div class="dim">'+(tipo==='v'?(D.sups.length>1?esc(D.sups[D.vend[i].sup].nome)+' · ':'')+D.vend[i].cart+' lojas na carteira'+(D.vend[i].app?'':' · <b>sem check-in no mês</b>'):idx.length+' vendedores')+' · período: '+per+'</div></div><button class="mx" data-fechar="1">×</button></div>';
   h+='<div class="kgrid">'+kg('Roteiro',n0(s.ROTEIRO),'lojas')+kg('Visitadas no dia da rota',n0(s.VISITADAS_NO_DIA),n1(s.P_VIS)+'%')+kg('Fora do dia',n0(s.FORA_DO_ROTEIRO))+kg(ESC==='mes'?'Aderência no mês':'Já visitadas no mês',n1(s.P_ADE)+'%',n0(s.VISITADAS_ATE_A_DATA)+' / '+n0(s.ROTEIRO))+
     kg('Com pedido no mês',n0(s.COM_PEDIDO),n1(s.P_POS)+'%')+kg('Sem contato',n0(s.SEM_CONTATO))+kg(esc(D.meta.rotulo_valor),brl(s.VALOR_PEDIDOS))+kg('Tempo médio em loja',s.T_LOJA===null?'—':n0(s.T_LOJA)+' min',n0(s.VISITAS_COM_PAR)+' visitas com par')+
     (s.TEL_ROTEIRO?kg('Telefone com pedido',n0(s.TEL_COM_PEDIDO)+' / '+n0(s.TEL_ROTEIRO),brl(s.TEL_VALOR_PEDIDOS)):'')+
     (temSi()&&ESC!=='dia'?kg('Faturado (BI)',brl(s.FATURADO_SI),temMeta()&&s.META_SI?n1(s.P_META)+'% da meta':'')+(ESC==='mes'?kg('Meta do mês (orçado)',brl(s.ORCADO_SI),n1(s.P_ORC)+'% realizado')+(DAY===ultimoDia()?kg('Carteira',brl(s.CARTEIRA_SI),'c/ carteira '+n1(s.P_ORC_CART)+'%'):''):kg(ESC==='fx'?'Meta do período':'Meta da semana',brl(s.META_SI))):'')+'</div>';
-  if(tipo==='s'){var rows=idx.map(function(j){var r=derivar(somar(ESC,DAY,[j]));r.nome=D.vend[j].nome;r.app=D.vend[j].app;return r;}).sort(function(a,b){return b.ROTEIRO-a.ROTEIRO;});
-    h+='<h4>Por vendedor</h4><table><thead><tr><th class="l">Vendedor</th><th>Roteiro</th><th>Visit. no dia</th><th>'+(ESC==='mes'?'Aderência':'Já visit. mês')+'</th><th>Com pedido</th><th>'+esc(D.meta.rotulo_valor)+'</th>'+(temSi()&&ESC!=='dia'?'<th>Faturado</th><th>% meta</th>':'')+'</tr></thead><tbody>'+
+  if(tipo==='s'){var rows=ordenarM(idx.map(function(j){var r=derivar(somar(ESC,DAY,[j]));r.nome=D.vend[j].nome;r.app=D.vend[j].app;return r;}).sort(function(a,b){return b.ROTEIRO-a.ROTEIRO;}),function(r,k){return r[k];});
+    h+='<h4>Por vendedor</h4><table><thead><tr>'+thM('nome','Vendedor','l')+thM('ROTEIRO','Roteiro')+thM('VISITADAS_NO_DIA','Visit. no dia')+thM('P_ADE',ESC==='mes'?'Aderência':'Já visit. mês')+thM('COM_PEDIDO','Com pedido')+thM('VALOR_PEDIDOS',esc(D.meta.rotulo_valor))+(temSi()&&ESC!=='dia'?thM('FATURADO_SI','Faturado')+thM('P_META','% meta'):'')+'</tr></thead><tbody>'+
       rows.map(function(r){return '<tr><td class="l"><b>'+esc(r.nome)+'</b>'+(r.app?'':'<span class="tag">sem check-in</span>')+'</td><td>'+n0(r.ROTEIRO)+'</td><td>'+n0(r.VISITADAS_NO_DIA)+' <span class="dim">'+n1(r.P_VIS)+'%</span></td><td class="'+cls(r.P_ADE)+'">'+n1(r.P_ADE)+'%</td><td>'+n0(r.COM_PEDIDO)+' <span class="dim">'+n1(r.P_POS)+'%</span></td><td>'+brl(r.VALOR_PEDIDOS)+'</td>'+
         (temSi()&&ESC!=='dia'?'<td>'+brl(r.FATURADO_SI)+'</td><td class="'+clsMeta(r.P_META)+'">'+(r.P_META===null?'—':n1(r.P_META)+'%')+'</td>':'')+'</tr>';}).join('')+'</tbody></table>';}
   else{var S=D.meta.semanas||[],dias=[];D.dias.forEach(function(x,k){if(k>DAY)return;if(ESC==='dia'?k===DAY:(ESC==='mes'||x.sem===d.sem||(ESC==='fx'&&FXA!==null&&S.indexOf(x.sem)>=S.indexOf(FXA))))dias.push(k);});
     var ab=D.lojas.filter(function(l){return l[3]===i&&dias.indexOf(l[4])>=0;}).map(lojaMes).filter(function(x){return x.sit===0;}).sort(function(a,b){return a.l[4]-b.l[4]||String(a.l[1]||'').localeCompare(String(b.l[1]||''),'pt-BR');});
-    h+='<h4>Lojas com rota vencida sem atendimento no período · '+n0(ab.length)+'</h4>'+(ab.length?'<table><thead><tr><th class="l">Loja</th><th class="l">Cidade</th><th>Data da rota</th><th>Canal</th><th>Pedido no mês</th></tr></thead><tbody>'+
+    ab=ordenarM(ab,function(x,k){return {nome:x.l[1]||'',cid:x.l[2],rota:x.l[4],canal:x.pres?'Presencial':'Telefone',vp:x.vp}[k];});
+    h+='<h4>Lojas com rota vencida sem atendimento no período · '+n0(ab.length)+'</h4>'+(ab.length?'<table><thead><tr>'+thM('nome','Loja','l')+thM('cid','Cidade','l')+thM('rota','Data da rota')+thM('canal','Canal')+thM('vp','Pedido no mês')+'</tr></thead><tbody>'+
       ab.map(function(x){return '<tr><td class="l"><b>'+(x.l[1]?esc(x.l[1]):'Cód. '+x.l[0])+'</b> <span class="dim">'+x.l[0]+'</span></td><td class="l">'+esc(x.l[2])+'</td><td>'+x.rota+'</td><td>'+(x.pres?'Presencial':'Telefone')+'</td><td>'+(x.peds.length?brl(x.vp):'<span class="dim">—</span>')+'</td></tr>';}).join('')+'</tbody></table>':'<div class="empty">Nenhuma: todas as lojas com rota vencida no período foram atendidas.</div>');}
   document.getElementById('mbox').innerHTML=h;document.getElementById('modal').className='on';}
 function fecharDetalhe(){document.getElementById('modal').className='';}
@@ -508,11 +514,12 @@ function ativar(sel,attr,val){document.querySelectorAll(sel).forEach(function(b)
 function renderTudo(){renderCards();renderBody();renderLojas();renderLojasMes();}
 function mostrarAba(){['dia','equipe','lojas'].forEach(function(x){document.getElementById('tab-'+x).style.display=x===TAB?'':'none';});
   document.querySelectorAll('[data-tab]').forEach(function(b){b.className='tab'+(b.dataset.tab===TAB?' on':'');});}
-document.addEventListener('click',function(e){var b=e.target.closest('[data-esc],[data-tab],[data-sem],[data-sup],[data-f],[data-ca],[data-st],[data-ca2],[data-csv],[data-det],[data-mais],th[data-k],th[data-k2],.exhead');if(!b)return;
+document.addEventListener('click',function(e){var b=e.target.closest('[data-esc],[data-tab],[data-sem],[data-sup],[data-f],[data-ca],[data-st],[data-ca2],[data-csv],[data-det],[data-mais],th[data-k],th[data-k2],th[data-km],.exhead');if(!b)return;
   if(b.dataset.st){ST=b.dataset.st;LIM=LIMPASSO;ativar('[data-st]','data-st',ST);renderLojasMes();return;}
   if(b.dataset.ca2){CANAL2=b.dataset.ca2;ativar('[data-ca2]','data-ca2',CANAL2);renderLojasMes();return;}
   if(b.dataset.csv){b.dataset.csv==='lojas'?csvLojas():csvEquipe();return;}
-  if(b.dataset.det){abrirDetalhe(b.dataset.det);return;}
+  if(b.dataset.det){MS={k:null,dir:1};abrirDetalhe(b.dataset.det);return;}
+  if(b.dataset.km){var km=b.dataset.km;if(MS.k===km)MS.dir*=-1;else MS={k:km,dir:(km==='nome'||km==='cid'||km==='rota'||km==='canal')?1:-1};abrirDetalhe(DET);return;}
   if(b.dataset.mais){LIM=b.dataset.mais==='todas'?1e9:(b.dataset.mais==='recolher'?LIMPASSO:LIM+LIMPASSO);renderLojasMes();return;}
   if(b.dataset.k2){var k2=b.dataset.k2;if(SORT2.k===k2)SORT2.dir*=-1;else SORT2={k:k2,dir:(k2==='vp'||k2==='vf'||k2==='vis')?-1:1};renderLojasMes();return;}
   if(b.dataset.esc){ESC=b.dataset.esc;FXA=null;renderCards();renderBody();renderLojas();}
