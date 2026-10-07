@@ -58,6 +58,7 @@ data/rota/             staging/ (Parquet por arquivo) · curated/ (modelo + mani
 docs/                  Fase 0, inventário, dicionário, modelo, catálogo de métricas, decisões, guia operacional
 tests/                 testes dos leitores, das regras e da publicação, com dados sintéticos
 template/template.html interface do painel, editada à mão (marcador de dados único; sem recurso externo)
+template/assets/       visual Dori | Ferrara (dori-base.css, fontes Poppins, logo), copiado da skill paineis-html-dori e embutido pelo render (D-57)
 run_rota.py · requirements.txt
 ```
 
@@ -69,7 +70,8 @@ Um por visão da hierarquia (`painel.niveis_gerados`), com o mês corrente e os 
 dados até) · aviso de vendedores sem check-in · seletores de mês e de dia de rota, filtro por supervisor · **3 abas**: *Roteiro do dia*
 (faixa de semanas, uma linha de cards por período Dia/Semana/Mês, 2 gráficos por supervisor/vendedor, lojas do roteiro do dia), *Equipe no mês*
 (tabela por vendedor) e *Lojas do roteiro* (todas as lojas do mês com situação e filtros); botões **PDF** e **Excel** exportam a aba ou o
-detalhe (pop-up) aberto, com os filtros da tela (D-55). Depois de editar o template, basta
+detalhe (pop-up) aberto, com os filtros da tela (D-55). Visual Dori | Ferrara (D-57): cabeçalho branco com as bolinhas e o logo,
+Poppins, cores oficiais e rodapé com o lema. Depois de editar o template, basta
 rodar o pipeline de novo.
 
 ## Documentação
