@@ -370,6 +370,15 @@ def test_sellin_mes_no_nome_carteira_so_no_vigente_e_sem_mes_ignorado():
         CFG["fontes"]["sellin"]["pasta"] = antes
 
 
+def test_sellin_filtros_carteira_sem_ano_mes_nao_e_diferenca():
+    """D-63: a carteira (so_mes_vigente) vem sem o filtro 'Ano mês' por natureza; so essa linha sai da comparacao."""
+    tm, vend = "Filtros aplicados: / Tipo mercado não é B2B", "Nome Vendedor Novo (N4) é RODRIGO MATOS (128)"
+    com_mes = f"{tm} / Ano mês é 2026/10 / {vend}"
+    assert not sellin.filtros_diferentes({"cliente": com_mes, "faturado": com_mes, "carteira": f"{tm} / {vend}"})
+    assert sellin.filtros_diferentes({"cliente": com_mes, "faturado": com_mes, "carteira": f"{tm} / Nome Vendedor Novo (N4) é OUTRO (999)"})
+    assert sellin.filtros_diferentes({"cliente": com_mes, "faturado": f"{tm} / {vend}"})        # sem 'Ano mês' fora da carteira avisa
+
+
 # ------------------------------------------------------------------ cadastro de nomes (D-38)
 def _cli(nome: str, linhas: list[tuple]) -> Path:
     a = TMP / nome

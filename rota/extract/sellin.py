@@ -154,6 +154,23 @@ def ler_arquivo(arq: Path, tipo: str | None = None) -> tuple[pd.DataFrame, dict]
     return df.reset_index(drop=True), extra
 
 
+def filtros_diferentes(filtros: dict[str, str]) -> bool:
+    """Os 'Filtros aplicados' dos exports de um mês divergem? D-63: o arquivo `so_mes_vigente` (carteira = pedidos em aberto HOJE,
+    de qualquer mês) vem sem o filtro 'Ano mês' por natureza — essa linha sai da comparação só dele; o resto (tipo de mercado,
+    vendedores) continua tendo de ser igual."""
+    arqs = CFG["fontes"]["sellin"]["arquivos"]
+
+    def sem_ano_mes(f: str) -> str:
+        return " / ".join(p for p in f.split(" / ") if not re.match(r"ano m.s\b", p.strip(), re.IGNORECASE))
+
+    vigente = {t: f for t, f in filtros.items() if arqs.get(t, {}).get("so_mes_vigente")}
+    outros = {t: f for t, f in filtros.items() if t not in vigente}
+    if len(set(outros.values())) > 1:                                  # entre os arquivos do mes, o filtro inteiro tem de ser igual
+        return True
+    base = {sem_ano_mes(f) for f in outros.values()}
+    return any(base and sem_ano_mes(f) not in base for f in vigente.values()) or len({sem_ano_mes(f) for f in vigente.values()}) > 1
+
+
 def _carregar_pasta(rotulo: str, arqs: dict[str, Path], forcar: bool) -> tuple[dict[str, pd.DataFrame], list[str]]:
     out, meses, filtros = {}, {}, {}
     for tipo, a in arqs.items():
@@ -165,7 +182,7 @@ def _carregar_pasta(rotulo: str, arqs: dict[str, Path], forcar: bool) -> tuple[d
         out[tipo], meses[tipo], filtros[tipo] = df, x["meses"], x["filtros"]
     if len({tuple(m) for m in meses.values()}) > 1:
         log(f"sell-in {rotulo or 'corrente'}: os 3 arquivos nao cobrem os mesmos meses {meses} — foram extraidos com filtros diferentes?", "aviso")
-    if len(set(filtros.values())) > 1:
+    if filtros_diferentes(filtros):
         log(f"sell-in {rotulo or 'corrente'}: os 3 arquivos tem 'Filtros aplicados' DIFERENTES — conferir a extracao no BI", "aviso")
     return out, sorted(set(m for ms in meses.values() for m in ms))
 
