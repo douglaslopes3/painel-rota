@@ -6,7 +6,10 @@ time de Atacado, então o leitor desconfia do layout:
 
 - a coluna de data traz o mês no NOME (`Datas Rota Setembro`): é localizada por
   padrão (`coluna_data_regex`), e o mês do arquivo vem do CONTEÚDO das datas;
-- um arquivo tem de ter UM mês só e cada cliente UMA vez — senão aborta.
+- um arquivo tem de ter UM mês só e cada cliente UMA vez — senão aborta;
+- D-60 (07/10/2026): Net Sales, Frequência e Volume passaram a opcionais (a rota de out/26, no formato
+  novo do Gui adaptado pelo Douglas, vem sem eles) e entra a `Semana de atendimento` (SEMANA_ROTA), opcional,
+  que o pipeline confere contra a semana do calendário.
 """
 from __future__ import annotations
 
@@ -41,11 +44,16 @@ def ler_arquivo(arq: Path) -> tuple[pd.DataFrame, dict]:
     df["DATA_ROTA"] = pd.to_datetime(bruto[col_data[0]], errors="coerce").dt.normalize()
 
     # código do vendedor (D-17): opcional na planilha; presente, tem de vir em TODAS as linhas
-    df["COD_VENDEDOR"], df["NOME_CLIENTE"] = pd.NA, pd.NA
+    for c in ("COD_VENDEDOR", "NOME_CLIENTE", "SEMANA_ROTA", *_NUMERICAS):
+        df[c] = pd.NA
     for orig, novo in (cfg.get("colunas_opcionais") or {}).items():
         achada = [c for c in bruto.columns if chave_texto(c) == chave_texto(orig)]
         if achada and novo == "NOME_CLIENTE":                     # P-14: razão social na rota (a maioria das lojas não tem nome nas outras bases)
             df[novo] = texto(bruto[achada[0]])
+        elif achada and novo == "SEMANA_ROTA":                    # D-60: semana do Gui (S1..S4)
+            df[novo] = texto(bruto[achada[0]], maiuscula=True)
+        elif achada and novo in _NUMERICAS:                       # D-60: opcionais, só camada curada
+            df[novo] = bruto[achada[0]]
         elif achada:
             df[novo] = digitos(bruto[achada[0]])
             if df[novo].isna().any():
@@ -53,6 +61,7 @@ def ler_arquivo(arq: Path) -> tuple[pd.DataFrame, dict]:
                         f"(linhas da planilha: {[int(i) + 2 for i in df.index[df[novo].isna()][:5]]}).")
     df["COD_VENDEDOR"] = df["COD_VENDEDOR"].astype("string")
     df["NOME_CLIENTE"] = df["NOME_CLIENTE"].astype("string")
+    df["SEMANA_ROTA"] = df["SEMANA_ROTA"].astype("string")
 
     df["COD_CLIENTE"] = digitos(df["COD_CLIENTE"])
     for c in ("SUPERVISOR", "EXECUTIVO", "CANAL", "CIDADE"):
@@ -85,7 +94,8 @@ def ler_arquivo(arq: Path) -> tuple[pd.DataFrame, dict]:
             abortar(f"{arq.name}: codigo(s) de vendedor com mais de um executivo/supervisor: {sorted(conf[conf > 1].index)}.")
 
     df["ARQUIVO_ORIGEM"] = arq.name
-    ordem = ["ANO_MES", "SUPERVISOR", "COD_VENDEDOR", "EXECUTIVO", "COD_CLIENTE", "NOME_CLIENTE", "CANAL", "DATA_ROTA", "CIDADE", *_NUMERICAS, "ARQUIVO_ORIGEM"]
+    ordem = ["ANO_MES", "SUPERVISOR", "COD_VENDEDOR", "EXECUTIVO", "COD_CLIENTE", "NOME_CLIENTE", "CANAL", "DATA_ROTA", "SEMANA_ROTA", "CIDADE",
+             *_NUMERICAS, "ARQUIVO_ORIGEM"]
     extra = {"mes": meses[0], "coluna_data": str(col_data[0]), "linhas": len(df), "com_codigo_vendedor": bool(df["COD_VENDEDOR"].notna().any()),
              "executivos": int(df["EXECUTIVO"].nunique()), "supervisores": int(df["SUPERVISOR"].nunique()),
              "datas_de_rota": int(df["DATA_ROTA"].nunique())}

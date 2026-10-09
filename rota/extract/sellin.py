@@ -26,7 +26,7 @@ import pandas as pd
 
 from ..utils.config import CFG, caminho
 from ..utils.log import abortar, contar, log
-from ..utils.texto import digitos, texto
+from ..utils.texto import chave_texto, digitos, texto
 from . import cache
 from .comum import mapear_colunas
 
@@ -34,35 +34,59 @@ _RE_ANO_MES = re.compile(r"^\d{4}/\d{2}$")
 _RE_COD_N4 = re.compile(r"\((\d+)\)\s*$")
 
 
-def arquivos() -> dict[str, Path]:
-    """Os 3 arquivos do mês CORRENTE (raiz da pasta)."""
+def _tipo_do_nome(base: str) -> str | None:
+    """Tipo (cliente, carteira, faturado) cujo arquivo declarado, sem a extensão, é `base` (sem acento/caixa/espaço duplo)."""
     cfg = CFG["fontes"]["sellin"]
-    pasta = caminho(cfg["pasta"])
-    return {k: pasta / a["arquivo"] for k, a in cfg["arquivos"].items()}
+    return next((k for k, a in cfg["arquivos"].items() if chave_texto(Path(a["arquivo"]).stem) == chave_texto(base)), None)
 
 
-def pastas_meses_fechados() -> dict[str, Path]:
-    """D-45: subpastas `AAAA-MM` da pasta do sell-in = meses fechados."""
+def por_mes() -> tuple[dict[str, dict[str, Path]], list[str]]:
+    """D-60: arquivos `<arquivo>_AAAAMM.xlsx` da pasta do sell-in, agrupados por mês: {`AAAA-MM`: {tipo: caminho}}.
+    Devolve também os arquivos IGNORADOS (sem o mês no nome ou de base desconhecida). Temporários do Excel (`~$`) ficam fora."""
     cfg = CFG["fontes"]["sellin"]
     pasta = caminho(cfg["pasta"])
-    rx = re.compile(cfg.get("subpasta_mes_regex") or r"^\d{4}-\d{2}$")
     if not pasta.exists():
-        return {}
-    return {d.name: d for d in sorted(pasta.iterdir()) if d.is_dir() and rx.match(d.name)}
+        return {}, []
+    rx = re.compile(cfg["padrao_mes"], re.IGNORECASE)
+    out: dict[str, dict[str, Path]] = {}
+    ignorados: list[str] = []
+    for a in sorted(pasta.iterdir()):
+        if not a.is_file() or a.name.startswith("~$"):
+            continue
+        m = rx.match(a.name)
+        tipo = _tipo_do_nome(m.group("base")) if m else None
+        if not m or tipo is None:
+            ignorados.append(a.name)
+            continue
+        mes = f"{m.group('mes')[:4]}-{m.group('mes')[4:]}"
+        if tipo in out.setdefault(mes, {}):
+            abortar(f"sell-in: dois arquivos de {tipo} para {mes}: '{out[mes][tipo].name}' e '{a.name}'.")
+        out[mes][tipo] = a
+    return dict(sorted(out.items())), ignorados
 
 
 def todos_arquivos() -> list[Path]:
-    """Raiz + subpastas de mês fechado (os que existem) — para o manifesto."""
-    cfg = CFG["fontes"]["sellin"]
-    out = [a for a in arquivos().values() if a.exists()]
-    for d in pastas_meses_fechados().values():
-        out += [d / a["arquivo"] for a in cfg["arquivos"].values() if (d / a["arquivo"]).exists()]
-    return out
+    """Todos os arquivos de sell-in que entram na execução — para o manifesto."""
+    return [a for arqs in por_mes()[0].values() for a in arqs.values()]
+
+
+def _vazio(tipo: str) -> pd.DataFrame:
+    """Detalhe ausente (D-60: carteira fora do mês vigente) = tabela vazia com as colunas do staging."""
+    cols = list(CFG["fontes"]["sellin"]["arquivos"][tipo]["colunas"].values()) + ["ARQUIVO_ORIGEM"]
+    df = pd.DataFrame({c: pd.Series(dtype="string") for c in cols})
+    for c in CFG["fontes"]["sellin"]["arquivos"][tipo]["valores"]:
+        df[c] = df[c].astype(float)
+    for c in ("DATA_PEDIDO", "DATA_FATURAMENTO"):
+        if c in df:
+            df[c] = pd.to_datetime(df[c])
+    return df
 
 
 def ler_arquivo(arq: Path, tipo: str | None = None) -> tuple[pd.DataFrame, dict]:
     cfg = CFG["fontes"]["sellin"]
-    tipo = tipo or next((k for k, a in cfg["arquivos"].items() if a["arquivo"].lower() == arq.name.lower()), None)
+    if tipo is None:
+        m = re.match(cfg.get("padrao_mes") or r"^(?P<base>.+)\.xlsx$", arq.name, re.IGNORECASE)
+        tipo = _tipo_do_nome(m.group("base") if m else arq.stem)
     if tipo is None:
         abortar(f"{arq.name}: arquivo de sell-in nao declarado em fontes.sellin.arquivos.")
     dcl = cfg["arquivos"][tipo]
@@ -147,34 +171,37 @@ def _carregar_pasta(rotulo: str, arqs: dict[str, Path], forcar: bool) -> tuple[d
 
 
 def carregar(forcar: bool = False) -> dict[str, dict[str, pd.DataFrame]] | None:
-    """Sell-in por mês: {`AAAA-MM`: {cliente, carteira, faturado}}. A raiz da pasta é o mês corrente; cada subpasta `AAAA-MM`
-    é um mês fechado (D-45) e o mês do conteúdo tem de ser o da subpasta. None = raiz ausente e fonte não obrigatória."""
+    """Sell-in por mês: {`AAAA-MM`: {cliente, carteira, faturado}} (D-60): o mês vem do fim do nome (`_AAAAMM`) e tem de ser o
+    do conteúdo. `cliente` e `faturado` são exigidos em todo mês; `carteira` só existe no mês vigente — sem ela, vazia (o detalhe
+    `_sem_carteira` marca o mês). None = nenhum arquivo e fonte não obrigatória."""
     cfg = CFG["fontes"]["sellin"]
-    arqs = arquivos()
-    faltam = [a.name for a in arqs.values() if not a.exists()]
-    if faltam:
-        msg = f"sell-in: arquivo(s) ausente(s) em {cfg['pasta']}: {faltam} — sell-in fora desta execucao."
+    meses, ignorados = por_mes()
+    if ignorados:
+        log(f"sell-in: {len(ignorados)} arquivo(s) sem o mes no nome (<arquivo>_AAAAMM.xlsx) IGNORADO(S): {ignorados}", "aviso")
+    if not meses:
+        msg = f"sell-in: nenhum arquivo <arquivo>_AAAAMM.xlsx em {cfg['pasta']} — sell-in fora desta execucao."
         if cfg.get("obrigatorio"):
             abortar(msg)
         log(msg, "aviso")
         return None
-    por_mes: dict[str, dict[str, pd.DataFrame]] = {}
-    corrente, meses = _carregar_pasta("", arqs, forcar)
-    if len(meses) != 1:
-        abortar(f"sell-in: a raiz de {cfg['pasta']} deveria ter UM mes (o corrente), achei {meses}.")
-    por_mes[meses[0]] = corrente
-    for nome, d in pastas_meses_fechados().items():
-        sub = {k: d / a["arquivo"] for k, a in cfg["arquivos"].items()}
-        faltam = [a.name for a in sub.values() if not a.exists()]
+    out: dict[str, dict[str, pd.DataFrame]] = {}
+    for mes, arqs in meses.items():
+        exigidos = [k for k, a in cfg["arquivos"].items() if not a.get("so_mes_vigente")]
+        faltam = [cfg["arquivos"][k]["arquivo"] for k in exigidos if k not in arqs]
         if faltam:
-            abortar(f"sell-in: subpasta {nome} incompleta — falta(m) {faltam} (mes fechado precisa dos 3 arquivos).")
-        dados, ms = _carregar_pasta(nome, sub, forcar)
-        if ms != [nome]:
-            abortar(f"sell-in: a subpasta {nome} tem dados do(s) mes(es) {ms}; o mes da subpasta tem de ser o mes do conteudo.")
-        if nome in por_mes:
-            abortar(f"sell-in: o mes {nome} esta na raiz E na subpasta {nome} — o mes corrente fica so na raiz.")
-        por_mes[nome] = dados
-    return por_mes
+            abortar(f"sell-in {mes}: falta(m) {faltam} com o sufixo _{mes.replace('-', '')} (cada mes precisa de {exigidos}).")
+        dados, _ = _carregar_pasta(mes, arqs, forcar)
+        for k in ("cliente", "faturado"):                      # a carteira pode trazer pedido de mes anterior: nao entra na conferencia
+            ms = sorted(dados[k]["ANO_MES"].dropna().unique()) if k in dados else []
+            if ms and ms != [mes]:
+                abortar(f"sell-in: '{arqs[k].name}' tem dados do(s) mes(es) {ms}; o mes do nome (_{mes.replace('-', '')}) tem de ser o mes do conteudo.")
+        for k in cfg["arquivos"]:
+            if k not in dados:
+                dados[k] = _vazio(k)
+                log(f"sell-in {mes}: sem arquivo de {k} — {k} vazio neste mes (D-60: so o mes vigente tem carteira)")
+        dados["_sem"] = [k for k in cfg["arquivos"] if k not in arqs]
+        out[mes] = dados
+    return out
 
 
 def conferir(si: dict[str, pd.DataFrame]) -> tuple[list[str], pd.DataFrame]:
@@ -184,6 +211,8 @@ def conferir(si: dict[str, pd.DataFrame]) -> tuple[list[str], pd.DataFrame]:
     cli = si["cliente"].set_index("COD_CLIENTE")
     avisos, difs = [], []
     for c in CFG["fontes"]["sellin"]["conferir"]:
+        if c["detalhe"] in si.get("_sem", []):                    # D-60: detalhe ausente no mês (carteira fora do mês vigente) não se confere
+            continue
         det = si[c["detalhe"]].groupby("COD_CLIENTE")[c["coluna"]].sum()
         base = cli[c["contra"]].fillna(0)
         fora = sorted(set(det.index) - set(base.index))

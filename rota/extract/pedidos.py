@@ -97,7 +97,15 @@ def carregar(forcar: bool = False) -> pd.DataFrame:
         partes.append(df)
     comum.conferir_meses("pedidos", meses)
     todos = pd.concat(partes, ignore_index=True)
-    rep = todos[todos.duplicated("PEDIDO", keep=False)]
+    # D-60 (07/10/2026): o mesmo pedido em DOIS MESES (emitido no fim de um mês e reemitido no seguinte com nova data — 9 casos
+    # entre set/26 e out/26) fica em cada mês como a extração daquele mês o trouxe: cada painel mensal usa só o seu mês. Repetido
+    # DENTRO do mesmo mês continua abortando (extração duplicada).
+    rep = todos[todos.duplicated(["PEDIDO", "ANO_MES"], keep=False)]
     if len(rep):
-        abortar(f"pedidos: {rep['PEDIDO'].nunique()} pedido(s) aparecem em mais de um arquivo (ex.: {sorted(rep['PEDIDO'].unique())[:5]}).")
+        abortar(f"pedidos: {rep['PEDIDO'].nunique()} pedido(s) repetido(s) no mesmo mes (ex.: {sorted(rep['PEDIDO'].unique())[:5]}).")
+    dois = todos[todos.duplicated("PEDIDO", keep=False)]
+    if len(dois):
+        ex = dois.sort_values(["PEDIDO", "ANO_MES"]).groupby("PEDIDO")["DATA_EMISSAO"].apply(lambda s: " -> ".join(f"{d:%d/%m}" for d in s))
+        log(f"pedidos: {len(ex)} pedido(s) em dois meses (reemitidos com nova data) — cada mes fica com a sua versao: "
+            + "; ".join(f"{p} ({d})" for p, d in ex.items()), "aviso")
     return todos

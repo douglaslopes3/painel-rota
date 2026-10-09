@@ -1,7 +1,9 @@
 # 07 · Catálogo de métricas
 
 Uma conta só: `rota.metricas.kpis(LOJA_MES, FATO_VISITA, dias, por)`. **Dia, semana e mês são apenas o conjunto de DIAS DE
-ROTA que entra**: dia = [d]; semana = do 1º dia da semana do mês (S1 = 1 a 7, S2 = 8 a 14, S3 = 15 a 21, S4 = 22 a 31, D-44) até d;
+ROTA que entra**: dia = [d]; semana = do 1º dia da semana do mês até d — desde 07/10/2026 as semanas do mês vêm da coluna `Semana de atendimento`
+da rota (D-61: set/26 S1 1–6 · S2 7–13 · S3 14–20 · S4 21–30; out/26 S1 1–11 · S2 12–18 · S3 19–25 · S4 26–31); mês sem a coluna usa a regra do Gui
+(segunda a domingo, início do mês na S1, D-60); antes era a faixa fixa S1 = 1 a 7 … S4 = 22 a 31 (D-44);
 faixa = da S<a> até d (D-47); mês = do dia 1 até d. Toda métrica de roteiro olha a loja no **dia da rota dela**. Parâmetros em
 `config.yaml → regras` e `calendario`. Testes: `tests/test_regras.py`.
 
@@ -34,7 +36,8 @@ Fora do escopo desta fase (D-09 / GAPs): volume em kg, tempo de deslocamento, re
 
 Substitui, NO PAINEL, "Visitadas no dia da rota", "Já visitadas no mês / Aderência no mês" e "Fora do roteiro" (as colunas antigas
 seguem calculadas em `kpis`, para o log e a camada curada). Semana planejada da loja = a semana do calendário (`calendario.semana`,
-hoje `faixa_do_mes`: S1 = 1 a 7 ... S4 = 22 a 31) que contém a DATA_ROTA dela.
+desde 07/10/2026 a semana da própria rota, D-61; antes `faixa_do_mes`: S1 = 1 a 7 ... S4 = 22 a 31) que contém a DATA_ROTA dela.
+Setembro/2026 fechado com as semanas da rota (D-61, pedidos reextraídos): na semana planejada 1.072 de 2.689 (39,9%), fora da semana 619.
 
 | Métrica | Definição | Origem |
 |---|---|---|
@@ -72,7 +75,7 @@ regras atuais, `ferramentas/reconciliar_prototipo2.py` passa a apontar diferenç
 |---|---|---|
 | Faturado | Σ `RECEITA` do arquivo faturado, por data de faturamento no período (devoluções negativas entram) | mês, semana, tabela, loja |
 | % do orçado | faturado do mês ÷ Σ `ORCADO` das lojas da rota do vendedor | mês (sem cor) |
-| Meta | orçado × peso da semana (`metas_sellin.pesos`); até a data = orçado × Σ pesos até a semana do dia, semana em andamento inteira | mês, semana |
+| Meta | orçado × peso da semana (`metas_sellin.pesos`: S1 30 · S2 30 · S3 20 · S4 20, confirmados na D-62); até a data = orçado × Σ pesos até a semana do dia, semana em andamento inteira | mês, semana |
 | % da meta | faturado ÷ meta; cores por `painel.faixas_meta_sellin` (100 / 80) | mês, semana, tabela, gráfico |
 | Carteira | Σ `CARTEIRA` dos pedidos em aberto na data do export (só no dia mais recente do painel) | mês |
 | % do orçado com carteira | (faturado + carteira) ÷ orçado | mês, tabela |

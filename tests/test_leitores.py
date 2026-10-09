@@ -335,30 +335,36 @@ def test_sellin_codigo_do_vendedor_sai_do_n4_e_conferencia_aponta_diferenca():
     assert len(avisos) == 1 and lista["COD_CLIENTE"].tolist() == ["1004629"]      # carteira fecha; faturado do 1004629 nao esta no cliente
 
 
-def _pasta_sellin(pasta: Path, mes: str) -> None:
-    """Os 3 exports de um mes numa pasta, com os nomes do config."""
+def _pasta_sellin(pasta: Path, mes: str, sufixo: str | None = None, carteira: bool = True) -> None:
+    """Os exports de um mes numa pasta, com os nomes do config + `_AAAAMM` (D-60). `sufixo` = mes do nome, quando difere."""
     pasta.mkdir(parents=True, exist_ok=True)
-    nomes = {k: a["arquivo"] for k, a in CFG["fontes"]["sellin"]["arquivos"].items()}
+    suf = "_" + (sufixo or mes).replace("-", "")
+    nomes = {k: Path(a["arquivo"]).stem + suf + ".xlsx" for k, a in CFG["fontes"]["sellin"]["arquivos"].items()}
     am = mes.replace("-", "/")
     cli = [[am, "0001004628", "LOJA A", "A", "BH", "H", "G (22000)", "S (2220)", "RODRIGO MATOS (128)", 10.0, 5.0, 50.0, None]]
     pd.DataFrame(cli + [["Total"] + [None] * 8 + [10.0, 5.0, 50.0, None]], columns=_CAB_SI_CLI).to_excel(pasta / nomes["cliente"], index=False)
-    pd.DataFrame([[am, "0111000001", pd.Timestamp(mes + "-10"), "0001004628", 5.0], ["Total", None, None, None, 5.0]], columns=_CAB_SI_CART).to_excel(pasta / nomes["carteira"], index=False)
+    if carteira:
+        pd.DataFrame([[am, "0111000001", pd.Timestamp(mes + "-10"), "0001004628", 5.0], ["Total", None, None, None, 5.0]], columns=_CAB_SI_CART).to_excel(pasta / nomes["carteira"], index=False)
     fat = pd.DataFrame([[am, "0111000002", pd.Timestamp(mes + "-03"), pd.Timestamp(mes + "-05"), "0001004628", 50.0], ["Total", None, None, None, None, 50.0]],
                        columns=["Ano mês", "Numero Pedido", "Data Pedido", "Data Faturamento", "Cód. cliente", "Receita Líquida"])
     fat.to_excel(pasta / nomes["faturado"], index=False)
 
 
-def test_sellin_raiz_e_mes_corrente_e_subpasta_e_mes_fechado():
-    """D-45: raiz = corrente; subpasta AAAA-MM = mes fechado, cujo conteudo tem de ser desse mes."""
+def test_sellin_mes_no_nome_carteira_so_no_vigente_e_sem_mes_ignorado():
+    """D-60: tudo na mesma pasta, `<arquivo>_AAAAMM.xlsx`; o mes do nome tem de ser o do conteudo; carteira so no mes vigente
+    (mes sem ela = carteira vazia); arquivo sem o mes no nome e ignorado."""
     base = TMP / "sellin_ok"
-    _pasta_sellin(base, "2026-10"); _pasta_sellin(base / "2026-09", "2026-09")
+    _pasta_sellin(base, "2026-10"); _pasta_sellin(base, "2026-09", carteira=False)
+    pd.DataFrame({"x": [1]}).to_excel(base / "Projeto Rota.xlsx", index=False)              # sem mes: ignorado (nem e lido)
     antes = CFG["fontes"]["sellin"]["pasta"]
     CFG["fontes"]["sellin"]["pasta"] = str(base)
     try:
         si = sellin.carregar(forcar=True)
         assert sorted(si) == ["2026-09", "2026-10"] and si["2026-09"]["faturado"]["RECEITA"].sum() == 50.0
-        assert len(sellin.todos_arquivos()) == 6
-        _pasta_sellin(base / "2026-08", "2026-07")                             # subpasta com mes errado aborta
+        assert si["2026-09"]["carteira"].empty and si["2026-09"]["_sem"] == ["carteira"] and si["2026-10"]["carteira"]["CARTEIRA"].sum() == 5.0
+        assert len(sellin.todos_arquivos()) == 5 and sellin.por_mes()[1] == ["Projeto Rota.xlsx"]
+        assert sellin.conferir(si["2026-09"])[0] == []                          # carteira ausente nao vira diferenca
+        _pasta_sellin(base, "2026-07", sufixo="2026-08")                         # mes do nome diferente do conteudo aborta
         assert aborta(sellin.carregar, True)
     finally:
         CFG["fontes"]["sellin"]["pasta"] = antes

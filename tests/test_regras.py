@@ -26,6 +26,10 @@ from rota.extract import estrutura  # noqa: E402
 from rota.transform import calendario, modelo, visitas  # noqa: E402
 from rota.utils.config import CFG  # noqa: E402
 
+# D-60: o projeto passou a usar a semana do Gui (`semana_do_gui`); estes cenarios foram escritos com as faixas fixas (S1 = 1 a 7...)
+# e continuam valendo para elas. A semana do Gui tem teste proprio (test_semana_do_gui_...).
+CFG["calendario"]["semana"] = "faixa_do_mes"
+
 T = pd.Timestamp
 
 
@@ -102,9 +106,9 @@ def test_nome_da_loja_segue_a_precedencia_do_config():
 
 
 def test_evento_em_fim_de_semana_nao_conta_como_visita():
-    """D-32 (config: sabado, domingo, feriado). 10/10/2026 é sábado, 11/10 é domingo, 12/10 é segunda."""
+    """D-32 (config: sabado, domingo, feriado). 10/10/2026 é sábado, 11/10 é domingo, 13/10 é terça (12/10 é feriado no config desde a D-60)."""
     v = visitas.gerar(_ci([("AAA", "1", "2026-10-10 09:00", "CHECKIN"), ("AAA", "1", "2026-10-10 09:30", "CHECKOUT"),
-                           ("AAA", "2", "2026-10-11 09:00", "CHECKIN"), ("AAA", "3", "2026-10-12 09:00", "CHECKIN")]))
+                           ("AAA", "2", "2026-10-11 09:00", "CHECKIN"), ("AAA", "3", "2026-10-13 09:00", "CHECKIN")]))
     assert len(v) == 3 and list(v.sort_values("DATA").CONTA_COMO_VISITA) == [False, False, True]      # a linha fica, só não conta
     assert list(v.sort_values("DATA").DIA_NAO_CONTA) == [True, True, False]
 
@@ -278,6 +282,46 @@ def test_semana_do_mes_ou_de_segunda_conforme_o_config():
     assert d.loc[T("2026-10-07"), "SEMANA_INICIO"] == T("2026-10-05") and pd.isna(d.loc[T("2026-10-07"), "SEMANA_NOME"])
 
 
+def test_semana_do_gui_segunda_a_domingo_com_o_inicio_do_mes_na_s1():
+    """D-60: semana do Gui = segunda a domingo; a semana incompleta do inicio do mes entra na S1 e o que passar da S4 fica na S4.
+    Conferido contra a coluna 'Semana de atendimento' da rota de out/26 (3.119 linhas, 100% iguais)."""
+    def fx(mes):
+        return _com_cfg("calendario", "semana", "semana_do_gui", lambda: [(f["nome"], f["de"], f["ate"]) for f in calendario.faixas_mes(mes)])
+    assert fx("2026-10") == [("S1", 1, 11), ("S2", 12, 18), ("S3", 19, 25), ("S4", 26, 31)]      # comeca na quinta
+    assert fx("2026-09") == [("S1", 1, 13), ("S2", 14, 20), ("S3", 21, 27), ("S4", 28, 30)]      # comeca na terca
+    assert fx("2027-02") == [("S1", 1, 7), ("S2", 8, 14), ("S3", 15, 21), ("S4", 22, 28)]        # comeca na segunda
+    assert fx("2027-03") == [("S1", 1, 7), ("S2", 8, 14), ("S3", 15, 21), ("S4", 22, 31)]        # 5a semana entra na S4
+    cal = _com_cfg("calendario", "semana", "semana_do_gui", lambda: calendario.gerar(M["FATO_ROTA_PLANEJADA"]))
+    d = cal.set_index("DATA")
+    assert (d.loc[T("2026-10-09"), "SEMANA_NOME"], d.loc[T("2026-10-09"), "SEMANA_INICIO"], d.loc[T("2026-10-09"), "SEMANA_FIM"]) == ("S1", T("2026-10-01"), T("2026-10-11"))
+    assert (d.loc[T("2026-10-12"), "SEMANA_NOME"], d.loc[T("2026-10-31"), "SEMANA_INICIO"]) == ("S2", T("2026-10-26"))
+    s = _com_cfg("calendario", "semana", "semana_do_gui",
+                 lambda: calendario.semana_da_data(pd.Series([T("2026-10-02"), T("2026-10-13"), T("2026-09-29")])).tolist())
+    assert s == ["S1", "S2", "S4"]
+
+
+def test_semana_pelo_arquivo_da_rota_define_as_faixas_do_mes():
+    """D-61: com semana_pelo_arquivo, as faixas saem da 'Semana de atendimento' da rota (set/26 da planilha: S1 1-6, S2 7-13, S3 14-20,
+    S4 21-30); semana faltando ou fora de ordem aborta; sem a coluna, vale a regra do config."""
+    def rota(pares):
+        return pd.DataFrame({"ANO_MES": "2026-09", "COD_CLIENTE": [str(i) for i in range(len(pares))],
+                             "DATA_ROTA": [T(d) for d, _ in pares], "SEMANA_ROTA": pd.array([s for _, s in pares], dtype="string")})
+    ok = rota([("2026-09-02", "S1"), ("2026-09-04", "S1"), ("2026-09-08", "S2"), ("2026-09-11", "S2"), ("2026-09-14", "S3"),
+               ("2026-09-21", "S4"), ("2026-09-30", "S4")])
+    def com(fn):
+        return _com_cfg("calendario", "semana", "semana_do_gui", lambda: _com_cfg("calendario", "semana_pelo_arquivo", True, fn))
+    try:
+        fx = com(lambda: calendario.definir_pela_rota(ok))
+        assert [(f["nome"], f["de"], f["ate"]) for f in fx["2026-09"]] == [("S1", 1, 6), ("S2", 7, 13), ("S3", 14, 20), ("S4", 21, 30)]
+        assert com(lambda: calendario.semana_da_data(pd.Series([T("2026-09-07"), T("2026-09-21")])).tolist()) == ["S2", "S4"]
+        assert _aborta(lambda: com(lambda: calendario.definir_pela_rota(ok[ok["SEMANA_ROTA"] != "S3"])))           # semana faltando
+        ruim = ok.copy(); ruim.loc[2, "DATA_ROTA"] = T("2026-09-03")                                                # S2 antes do fim da S1
+        assert _aborta(lambda: com(lambda: calendario.definir_pela_rota(ruim)))
+        assert com(lambda: calendario.definir_pela_rota(ok.assign(SEMANA_ROTA=pd.array([None] * len(ok), dtype="string")))) == {}
+    finally:
+        calendario._FAIXAS_ARQUIVO.clear()
+
+
 def _aborta(fn) -> bool:
     try:
         fn()
@@ -331,6 +375,17 @@ def test_sellin_so_lojas_da_rota_com_meta_pelos_pesos_das_semanas():
     tot = {r: painel.totais(j) for r, j in Js.items()}
     assert painel.conferir_niveis(tot, [V_SUP, V_TEL, V_HEAD]) == [] and tot[V_HEAD["ROTULO"]]["ORCADO_SI"] == 500 and tot[V_HEAD["ROTULO"]]["LY_SI"] == 130
     J = Js[V_HEAD["ROTULO"]]
+    # D-59: meta do mes e LY por loja na lista de lojas (a 99, fora da rota, nao entra) e somando o mesmo que os cards
+    por_loja = {l[0]: (l[9], l[10]) for l in J["lojas"]}
+    assert por_loja["1"] == (100, 80) and por_loja["3"] == (0, 0) and "99" not in por_loja
+    assert sum(l[9] for l in J["lojas"]) == 500 and sum(l[10] for l in J["lojas"]) == 130
+    J["lojas"][0][9] += 50
+    try:
+        painel.validar(J, PS, DV, V_HEAD)
+        raise AssertionError("meta da lista de lojas diferente da dos cards deveria abortar")
+    except painel.PainelInvalido as e:
+        assert "meta do mes" in str(e)
+    J["lojas"][0][9] -= 50
     assert J["meta"]["sellin"]["pesos"]["S1"] == 30 and [(d["sem"], d["peso_acum"]) for d in J["dias"]] == [("S1", 30), ("S1", 30), ("S2", 60)]
 
 

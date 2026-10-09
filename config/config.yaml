@@ -29,17 +29,21 @@ fontes:
       "Cód. cliente": COD_CLIENTE
       "canal": CANAL
       "cidade": CIDADE
+    # Código do vendedor (N4 da hierarquia: 107, 118...). É a chave rota ↔ hierarquia (D-17): resiste a homônimo, troca de
+    # pessoa e posição vaga. Enquanto a coluna não existir na planilha, a ligação é pelo NOME do executivo.
+    # D-60 (07/10/2026): a partir de OUTUBRO o Gui manda a rota no formato "Agenda" e o Douglas a adapta para esta aba só com as
+    # colunas que o painel usa. Net Sales, Frequência e Volume não aparecem na tela (ficavam só na camada curada, à espera da
+    # P-06/P-07) e passaram a OPCIONAIS: a rota de out/26 vem sem eles. Coluna opcional ausente = vazia no staging.
+    colunas_opcionais:
+      "Cód. vendedor": COD_VENDEDOR
+      "Nome cliente": NOME_CLIENTE        # a rota do Gui vem SEM esta coluna (D-37); o nome das lojas vem do cadastro de clientes (D-38; Estrutura de Clientes desde a D-51)
+      "Semana de atendimento": SEMANA_ROTA   # D-60: semana do Gui (S1..S4); conferida contra a semana do calendário (`calendario.semana`)
       "Net Sales 25": NET_SALES_25
       "Net Sales 26": NET_SALES_26
       "Frequência anual 2025": FREQ_25
       "Frequência anual 2026": FREQ_26
       "Volume 25": VOLUME_25
       "Volume 26": VOLUME_26
-    # Código do vendedor (N4 da hierarquia: 107, 118...). É a chave rota ↔ hierarquia (D-17): resiste a homônimo, troca de
-    # pessoa e posição vaga. Enquanto a coluna não existir na planilha, a ligação é pelo NOME do executivo.
-    colunas_opcionais:
-      "Cód. vendedor": COD_VENDEDOR
-      "Nome cliente": NOME_CLIENTE        # a rota do Gui vem SEM esta coluna (D-37); o nome das lojas vem do cadastro de clientes (D-38; Estrutura de Clientes desde a D-51)
     canais_esperados: [PRESENCIAL, TELEFONE]      # gabarito de conferência: valor fora da lista vira aviso, não é corrigido
 
   checkins:                         # Mercanet · timeline de check-in/check-out · 1 linha = 1 evento · extração acumulada do mês (D-06)
@@ -137,11 +141,12 @@ fontes:
       "Cliente": NOME_CLIENTE
 
   sellin:                           # D-42 (22/09/2026) · P-16 · exports do BI (sell-in), COMPLEMENTO aos pedidos do Mercanet (não substitui)
-    pasta: bases/SellIn             # 3 arquivos de nome fixo (os nomes do export do BI), substituídos todo dia, extraídos em sequência
-    # D-45: mês FECHADO fica numa subpasta com o mês no nome (ex.: bases/SellIn/2026-09/) com os mesmos 3 arquivos, extraídos com o
-    # filtro "Ano mês" daquele mês, uma vez, no dia 5 do mês seguinte. A raiz é sempre o mês corrente. O mês da subpasta tem de
-    # ser o mês do conteúdo; o mesmo mês na raiz e numa subpasta aborta.
-    subpasta_mes_regex: "^\\d{4}-\\d{2}$"
+    pasta: bases/SellIn
+    # D-60 (07/10/2026, Douglas): os exports ficam TODOS nesta pasta, com o mês no fim do nome: `<arquivo>_AAAAMM.xlsx`
+    # (ex.: "Projeto Rota_202610.xlsx", "Proejto Rota Faturado_202609.xlsx"). Arquivo SEM o mês no nome é IGNORADO (contado no log).
+    # O mês do nome tem de ser o mês do conteúdo (senão aborta). Por mês: `cliente` e `faturado` são exigidos; `carteira` só existe
+    # no mês vigente (carteira = pedidos em aberto HOJE) — mês sem ela fica com carteira vazia. Substitui as subpastas da D-45.
+    padrao_mes: '^(?P<base>.+)_(?P<mes>\d{6})\.xlsx$'
     obrigatorio: false              # false = arquivo ausente só avisa; true = aborta
     # Rodapé do export: linha "Total" (vira o GABARITO: a soma das linhas tem de bater), linha em branco e "Filtros aplicados..."
     # (descartada, com o texto guardado no staging-json). Linha que não é dado nem rodapé ABORTA.
@@ -166,8 +171,9 @@ fontes:
           "Receita Líquida": RECEITA
           "Receita Líquida LY": RECEITA_LY
         valores: [ORCADO, CARTEIRA, RECEITA, RECEITA_LY]
-      carteira:                     # 1 linha = 1 pedido em aberto (pode ser de mês anterior)
+      carteira:                     # 1 linha = 1 pedido em aberto (pode ser de mês anterior) · D-60: só no mês vigente
         arquivo: Projeto Rota Carteira.xlsx
+        so_mes_vigente: true
         chave: [PEDIDO]
         colunas:
           "Ano mês": ANO_MES
@@ -213,11 +219,18 @@ fontes:
 calendario:
   # Dia útil = segunda a sexta fora desta lista. Serve ao rótulo dos dias e à contagem "dia X de N"; o planejado vem SEMPRE das
   # datas da rota, não daqui. Parâmetro declarado (o protótipo 2 também trata 07/09/2026 como não útil) — manter atualizado.
-  feriados: ["2026-09-07"]
+  feriados: ["2026-09-07", "2026-10-12", "2026-11-02", "2026-11-20", "2026-12-25"]
   # D-44 (22/09/2026): o card "Semana" e a meta semanal do sell-in usam a MESMA semana.
-  #   faixa_do_mes = as faixas de dias de `semanas_do_mes` (S1 = dias 1 a 7 ...), sempre as mesmas em todo mês
-  #   segunda      = da segunda-feira até o dia selecionado (regra original da D-02; sem meta semanal de sell-in)
-  semana: faixa_do_mes
+  #   semana_do_gui = D-60 (07/10/2026), regra da rota do Gui: semanas de SEGUNDA a DOMINGO; a semana incompleta do início do mês
+  #                   entra na S1 e o que passar da 4ª semana entra na S4 (out/26: S1 1-11 · S2 12-18 · S3 19-25 · S4 26-31;
+  #                   set/26: S1 1-13 · S2 14-20 · S3 21-27 · S4 28-30). Os nomes são os de `semanas_do_mes` (as faixas de dias de lá não valem)
+  #   faixa_do_mes  = as faixas de dias de `semanas_do_mes` (S1 = dias 1 a 7 ...), sempre as mesmas em todo mês (regra até 07/10/2026)
+  #   segunda       = da segunda-feira até o dia selecionado (regra original da D-02; sem meta semanal de sell-in)
+  semana: semana_do_gui
+  # D-61 (07/10/2026): true = o mês cuja rota traz a coluna `Semana de atendimento` usa as semanas DELA (cada semana vai da segunda
+  # da sua 1ª data de rota até a véspera da seguinte; a S1 começa no dia 1 e a S4 vai ao fim do mês); mês sem a coluna usa a regra
+  # de `semana`. Ex.: set/26 da planilha = S1 1-6 · S2 7-13 · S3 14-20 · S4 21-30; out/26 = S1 1-11 · S2 12-18 · S3 19-25 · S4 26-31.
+  semana_pelo_arquivo: true
   semanas_do_mes:                   # faixas contínuas a partir do dia 1; a última vai até 31 (cobre qualquer mês)
     - {nome: S1, de: 1, ate: 7}
     - {nome: S2, de: 8, ate: 14}

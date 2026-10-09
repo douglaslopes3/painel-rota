@@ -4,10 +4,11 @@ Painel diário de execução de rota — visitas planejadas × check-ins × pedi
 Atacado. Mesmo padrão do Scorecard DN e do Dashboard Gerencial: **bases → ETL Python → Parquet → HTML offline**, um
 arquivo por usuário, publicado nas pastas de `Painéis Comerciais`.
 
-Estado em **22/09/2026**: pipeline completo (leitura reconciliada com a fonte, modelo estrela, indicadores, sell-in do BI com meta por semana,
-mês corrente + meses fechados no mesmo arquivo, tela de 3 abas), gerando os **9 painéis** (1 head, 3 gerentes, 5 supervisores) em pasta local e
-ensaiando a publicação. **Nada é publicado** até a validação com o time (D-28). Varredura de refinamento feita em 22/09 (D-48). Pendências abertas
-em `docs/10_DECISOES.md` (P-17 a P-19).
+Estado em **07/10/2026**: **publicado** nas 9 pastas de `Painéis Comerciais/Gerencial` (1 head, 3 gerentes, 5 supervisores; publicação liberada
+na D-50), com **outubro/2026 como mês corrente** (dados até 06/10) e setembro/2026 como mês fechado. Desde 07/10: rota no formato novo do Gui
+adaptado (D-60), **semanas do mês tiradas da coluna `Semana de atendimento` da rota** (D-61; sem ela, regra do Gui: segunda a domingo, início do
+mês na S1), sell-in com o mês no nome do arquivo (D-60) e pesos da meta semanal confirmados: S1 30 · S2 30 · S3 20 · S4 20 (D-62). Pendências
+abertas em `docs/10_DECISOES.md` (P-17, P-19, P-20).
 
 ## Como rodar
 
@@ -28,11 +29,11 @@ Qualquer falha termina com `PIPELINE ABORTADO`, exit code 1, dizendo o arquivo, 
 
 | Pasta | Arquivo | O que é | Rotina |
 |---|---|---|---|
-| `Rota/` | `Rota_AAAA-MM.xlsx`, aba `Base de Clientes` | rota planejada do mês, 1 linha por cliente, com `Cód. vendedor` (chave com a hierarquia, D-17) | 1 arquivo por mês, entregue pelo time de Atacado no fechamento |
+| `Rota/` | `Rota_AAAA-MM.xlsx`, aba `Base de Clientes` | rota planejada do mês, 1 linha por cliente: `Supervisor`, `Executivo`, `Cód. vendedor` (chave com a hierarquia, D-17), `Cód. cliente`, `canal`, `Data Rota <Mês>`, `cidade` e, opcional, `Semana de atendimento` (D-60) | 1 arquivo por mês; desde out/26 a "Agenda" do Gui adaptada pelo Douglas (D-60) |
 | `Mercanet/` | `Mercanet_AAAA-MM.csv` | timeline de check-in/check-out | extração acumulada do mês: **substituir** o arquivo do mês corrente todo dia |
 | `Pedidos/` | `Pedidos_AAAA-MM.csv` | consulta de pedidos (canal Atacado inteiro), com rodapé de totais | idem |
 | `Estrutura/` | `DePara_Estrutura_Rota.xlsx`, aba `Hierarquia` | desde a D-49 (02/10/2026) só N4 → login do Mercanet; a hierarquia N1–N4 e os nomes vêm de `../../bases compartilhadas/Hierarquia_AAAAMMDD.xlsx` (a mais recente, comum ao DN e ao Gerencial), rótulo `código - nome`; as visões saem de N1, N2 e N3 | mantido pelo Douglas / Atacado; as 22 posições com login desde 22/09 (121 = Marcelo Silva, D-43) |
-| `SellIn/` | `Projeto Rota.xlsx`, `Projeto Rota Carteira.xlsx`, `Proejto Rota Faturado.xlsx` | sell-in do BI: cliente × mês (orçado, carteira, receita, LY), pedidos em carteira e faturado — complemento aos pedidos (D-42); alimenta o bloco de sell-in e a meta por semana (D-44, pesos em `metas_sellin`) | extrair os 3 juntos todo dia e substituir |
+| `SellIn/` | `Projeto Rota_AAAAMM.xlsx`, `Projeto Rota Carteira_AAAAMM.xlsx`, `Proejto Rota Faturado_AAAAMM.xlsx` (D-60: mês no nome; sem ele o arquivo é ignorado) | sell-in do BI: cliente × mês (orçado, carteira, receita, LY), pedidos em carteira e faturado — complemento aos pedidos (D-42); alimenta o bloco de sell-in e a meta por semana (D-44, pesos em `metas_sellin`). Carteira só no mês vigente | extrair os 3 juntos todo dia e substituir os do mês |
 | `../../bases compartilhadas/` | `Metas_*.xlsx` (hoje `Metas_FY'27.xlsx`) | meta em R$ por cliente × categoria × mês, a mesma do Gerencial: é o ORÇADO de cada loja da rota (D-52); o orçado do BI fica só como conferência | mantido pelo Douglas; um mês em um arquivo só |
 | `../../bases compartilhadas/` | `Estrutura de Clientes_AAAAMMDD.xlsx` (a mais recente), aba `Planilha1` | nome dos clientes (código + nome, o mesmo do Gerencial); vence o nome do Mercanet (D-38, D-51). O `Clientes_Rota.xlsx` foi aposentado em 02/10/2026 | base comum ao Gerencial; loja nova da rota sem nome nela: o log avisa |
 
@@ -44,7 +45,7 @@ Regras de operação:
 - **Nome do arquivo = `<Fonte>_AAAA-MM` (D-48)**, para o mês corrente e para os fechados. O nome não muda o resultado; é para a
   operação saber, na pasta, qual arquivo é de qual mês.
 - **Mês fechado (D-45):** as bases do mês anterior FICAM em `bases/` com o mês no nome (`Rota_…`, `Mercanet_2026-09.csv`,
-  `Pedidos_2026-09.csv`, `SellIn/2026-09/`), reextraídas uma vez no dia 5 do mês seguinte. O painel de cada usuário traz o mês
+  `Pedidos_2026-09.csv`, `SellIn/Projeto Rota_202609.xlsx` …, D-60), reextraídas uma vez no dia 5 do mês seguinte. O painel de cada usuário traz o mês
   corrente e os últimos 12 meses fechados, com seletor de mês; `_versoes/` é só para versão substituída.
 - A soma de `Pedidos` tem de bater com o rodapé do próprio arquivo (valor do pedido, quantidade e valor bruto).
 

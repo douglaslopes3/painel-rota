@@ -32,7 +32,10 @@ def _verificar() -> dict:
     L.etapa_inicio("0 · VERIFICAR")
     L.log(f"projeto: {CFG['projeto']['nome']}  |  raiz: {RAIZ}")
     calendario.conferir_config()                   # D-44: semana e pesos do sell-in mal declarados abortam aqui
-    if calendario.modo_semana() == "faixa_do_mes":
+    if calendario.modo_semana() == "semana_do_gui":
+        L.log("semana do mes = regra do Gui (D-60): segunda a domingo, inicio do mes junto na S1"
+              + " | pesos do sell-in " + " · ".join(f"{k} {v:g}%" for k, v in (CFG["metas_sellin"]["pesos"] or {}).items()))
+    elif calendario.modo_semana() == "faixa_do_mes":
         L.log("semana do mes " + " · ".join(f"{f['nome']} {f['de']}-{f['ate']}" for f in calendario.faixas())
               + " | pesos do sell-in " + " · ".join(f"{k} {v:g}%" for k, v in (CFG["metas_sellin"]["pesos"] or {}).items()))
     for f in manifesto.FONTES:
@@ -76,6 +79,24 @@ def _ingerir(forcar: bool) -> dict:
     L.log(f"chave COD_CLIENTE: check-ins {chaves['clientes_checkin_na_rota']}/{chaves['clientes_checkin']} clientes na rota "
           f"({chaves['clientes_checkin_fora_da_rota']} fora, {chaves['eventos_fora_da_rota']} eventos) | "
           f"pedidos {chaves['pedidos_de_clientes_da_rota']} de {len(pd_)} sao de clientes da rota ({chaves['clientes_pedido_na_rota']} clientes)")
+    # D-60: a semana do Gui (coluna opcional `Semana de atendimento`) tem de ser a do calendario (`calendario.semana`), que e a que o
+    # painel usa (visita na semana, card Semana, meta semanal). Diferenca nao aborta: vira aviso + lista na qualidade
+    # D-61: mes cuja rota traz a 'Semana de atendimento' usa as semanas DELA (calendario.semana_pelo_arquivo); os outros, a regra
+    for mes_s, fx in calendario.definir_pela_rota(rota).items():
+        L.log(f"semanas de {mes_s} pela rota (D-61): " + " · ".join(f"{f['nome']} {f['de']}-{f['ate']}" for f in fx), "ok")
+    if rota["SEMANA_ROTA"].notna().any() and calendario.com_faixas():
+        sem_cal = calendario.semana_da_data(rota["DATA_ROTA"])
+        difere = (rota["SEMANA_ROTA"].notna() & (rota["SEMANA_ROTA"] != sem_cal)).fillna(False).astype(bool)
+        dif = rota.loc[difere].copy()
+        dif["SEMANA_CALENDARIO"] = sem_cal[difere]
+        com = rota.loc[rota["SEMANA_ROTA"].notna(), "ANO_MES"].unique()
+        if len(dif):
+            qualidade._csv(dif[["ANO_MES", "COD_VENDEDOR", "EXECUTIVO", "COD_CLIENTE", "DATA_ROTA", "SEMANA_ROTA", "SEMANA_CALENDARIO"]],
+                           "rota_semana_do_arquivo_diferente_do_calendario.csv")
+            L.log(f"rota: {len(dif)} loja(s) com a 'Semana de atendimento' do arquivo diferente da semana do calendario "
+                  f"({calendario.modo_semana()}) — o painel usa a do calendario; lista em quality/rota_semana_do_arquivo_diferente_do_calendario.csv", "aviso")
+        else:
+            L.log(f"rota: 'Semana de atendimento' do arquivo = semana do calendario ({calendario.modo_semana()}) em todas as lojas de {sorted(com)}", "ok")
     meses_rota = set(rota["ANO_MES"])
     for nome, df in (("check-ins", ci), ("pedidos", pd_)):
         sem_rota = sorted(set(df["ANO_MES"]) - meses_rota)
@@ -186,7 +207,9 @@ def _ingerir(forcar: bool) -> dict:
         if mes == mes_corrente:
             cruz = c
     if si and mes_corrente not in si:
-        L.log(f"sell-in: a raiz de bases/SellIn tem o mes {list(si)[0]}, mas o mes corrente dos dados e {mes_corrente}", "aviso")
+        L.log(f"sell-in: nao ha arquivos _{mes_corrente.replace('-', '')} em bases/SellIn (meses com sell-in: {list(si)}) — mes corrente sem sell-in", "aviso")
+    elif si and "carteira" in si[mes_corrente].get("_sem", []):
+        L.log(f"sell-in {mes_corrente}: mes vigente SEM o arquivo de carteira (Projeto Rota Carteira_{mes_corrente.replace('-', '')}.xlsx) — carteira zerada no painel", "aviso")
     L.etapa_fim("ok", chaves=chaves, problemas_depara=len(problemas))
     return {"chaves": chaves, "problemas_depara": problemas, "sellin": {k: v for k, v in (cruz or {}).items() if not k.startswith("_")},
             "_sellin": cruz, "_si": si, "_bases_mes": _bases_por_mes(rota, ci, pd_), "_dados": (rota, ci, pd_, hier, cli)}
