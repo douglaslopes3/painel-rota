@@ -4,20 +4,21 @@ Painel diário de execução de rota — visitas planejadas × check-ins × pedi
 Atacado. Mesmo padrão do Scorecard DN e do Dashboard Gerencial: **bases → ETL Python → Parquet → HTML offline**, um
 arquivo por usuário, publicado nas pastas de `Painéis Comerciais`.
 
-Estado em **07/10/2026**: **publicado** nas 9 pastas de `Painéis Comerciais/Gerencial` (1 head, 3 gerentes, 5 supervisores; publicação liberada
-na D-50), com **outubro/2026 como mês corrente** (dados até 06/10) e setembro/2026 como mês fechado. Desde 07/10: rota no formato novo do Gui
-adaptado (D-60), **semanas do mês tiradas da coluna `Semana de atendimento` da rota** (D-61; sem ela, regra do Gui: segunda a domingo, início do
-mês na S1), sell-in com o mês no nome do arquivo (D-60) e pesos da meta semanal confirmados: S1 30 · S2 30 · S3 20 · S4 20 (D-62). Pendências
-abertas em `docs/10_DECISOES.md` (P-17, P-19, P-20).
+Estado em **09/10/2026**: **publicado** nas 9 pastas de `Painéis Comerciais/Gerencial` (1 head, 3 gerentes, 5 supervisores; publicação liberada
+na D-50), com **outubro/2026 como mês corrente** (dados até 08/10, faturado até 09/10) e setembro/2026 como mês fechado. Desde 07/10: rota no formato
+novo do Gui adaptado (D-60), **semanas do mês tiradas da coluna `Semana de atendimento` da rota** (D-61; sem ela, regra do Gui: segunda a domingo,
+início do mês na S1), sell-in com o mês no nome do arquivo (D-60) e pesos da meta semanal confirmados: S1 30 · S2 30 · S3 20 · S4 20 (D-62). Desde
+09/10: meta, LY e Δ vs LY nas tabelas por vendedor e por loja (D-58/D-59) e conferência dos filtros do sell-in sem o "Ano mês" da carteira (D-63).
+Pendências abertas em `docs/10_DECISOES.md` (P-17, P-19, P-20).
 
 ## Como rodar
 
 ```powershell
-cd "C:\Users\dldsouza\OneDrive - Dori Alimentos S.A\Documentos\Painéis - Alavancas\ROTA"
+cd "C:\Users\dldsouza\OneDrive - Dori Alimentos S.A\Documentos\PAINÉIS - SCORECARDS\Painéis - Alavancas\ROTA"
 python run_rota.py            # verificar -> ingerir -> modelar -> calcular -> painel (pasta local) -> gravar curated + qualidade   (~5 s)
 python run_rota.py --forcar   # relê todas as bases ignorando o cache
-python tests/test_leitores.py # 29 testes dos leitores (não precisa de pytest)
-python tests/test_regras.py   # 24 testes das regras de visita, pedido, indicadores, sell-in e meses
+python tests/test_leitores.py # 36 testes dos leitores (não precisa de pytest)
+python tests/test_regras.py   # 28 testes das regras de visita, pedido, indicadores, sell-in e meses
 python run_rota.py --ensaio       # ensaia a publicacao em pasta local (nao toca em Paineis Comerciais)
 python run_rota.py --publicar     # publica — so com publicacao.liberada: true no config (D-28)
 python tests/test_publicar.py     # trava, tudo ou nada e copia conferida (D-39)

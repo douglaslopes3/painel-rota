@@ -24,15 +24,19 @@ O que está marcado **A PREENCHER** depende de informação que só o Douglas te
 
 4. **Ler o fim do log.** O esperado é `SUCESSO — N aviso(s)`. Conferir a linha `MES CORRENTE AAAA-MM ATE dd/mm/aaaa` (a data tem de ser
    a da extração) e a linha `9 paineis: zero vazamento…`. Avisos **normais**, que não impedem publicar (D-48): `sell-in … RECEITA diferente
-   … exports em momentos diferentes` (os 3 exports não saem no mesmo segundo) e `vendedor(es) do BI fora do de-para ['145']` (P-17).
+   … exports em momentos diferentes` (os 3 exports não saem no mesmo segundo), `vendedor(es) do BI fora do de-para ['145']` (P-17),
+   `12 cliente(s) da rota com outro N4 na base comum` (D-49; ficam com quem visita) e `vendedor(es) com NOME diferente entre a rota e a
+   base comum` (118, 119 e 136; código igual). A carteira sem o filtro "Ano mês" não gera mais aviso (D-63).
    Qualquer outro aviso: ler antes de publicar.
-5. **Publicar** (só depois que a publicação for liberada — ver abaixo):
+5. **Ensaiar e publicar.** O passo 3 só gera os painéis na pasta local: **nada chega ao time sem os dois comandos abaixo**.
 
    ```
+   python run_rota.py --ensaio
    python run_rota.py --publicar
    ```
 
-   Painel que não mudou aparece como `sem mudanca` e não é recopiado.
+   O ensaio copia para uma pasta local (conferir `ENSAIO: 9 copiado(s) … 0 erro(s)`); o `--publicar` copia para `Painéis Comerciais`
+   (conferir `PUBLICAR: 9 copiado(s) … 0 erro(s)`). Painel que não mudou aparece como `sem mudanca` e não é recopiado.
 
 ## Os três modos da publicação
 
@@ -42,8 +46,8 @@ O que está marcado **A PREENCHER** depende de informação que só o Douglas te
 | `python run_rota.py --ensaio` | além disso, copia para `%LOCALAPPDATA%\Dori\ROTA\ensaio_publicacao\Gerencial` | não |
 | `python run_rota.py --publicar` | copia para `Painéis Comerciais\Gerencial\<usuário>\Painel_Rota.html` | **sim**, e só se `publicacao.liberada: true` |
 
-**A trava (D-28):** `publicacao.liberada` está `false` em `config/config.yaml`. Enquanto estiver assim, `--publicar` recusa e não
-copia nada. Quem vira para `true` é o Douglas, uma vez, depois da validação com o time (Gui, supervisores, gerentes e head).
+**A trava (D-28):** `publicacao.liberada` em `config/config.yaml`. Com `false`, `--publicar` recusa e não copia nada. Está **`true`
+desde 02/10/2026** (D-50, liberada pelo Douglas depois da validação com o time); voltar para `false` só se for preciso congelar a publicação.
 
 Regras da cópia: tudo ou nada (se um painel falhar na geração, nenhum é publicado); o arquivo vai para um `.tmp` e troca de nome
 no fim; o md5 é conferido depois; nada é apagado na pasta do usuário (os painéis do Gerencial e do DN moram lá).
