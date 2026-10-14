@@ -382,8 +382,17 @@ def test_sellin_filtros_carteira_sem_ano_mes_nao_e_diferenca():
 # ------------------------------------------------------------------ cadastro de nomes (D-38)
 def _cli(nome: str, linhas: list[tuple]) -> Path:
     a = TMP / nome
-    pd.DataFrame(linhas, columns=["Cód. cliente", "Cliente"]).to_excel(a, index=False, sheet_name="Planilha1")
+    pd.DataFrame(linhas, columns=["Cód. cliente", "Cliente"]).to_excel(a, index=False, sheet_name=CFG["fontes"]["clientes"]["aba"])
     return a
+
+
+def test_d64_rodape_do_export_sai_e_outra_linha_sem_codigo_continua_abortando():
+    """D-64 (14/10/2026): o export do BI termina com "Total" e "Filtros aplicados: ..." na coluna do código e o nome
+    vazio. Essas duas saem (contadas); o "Filtros aplicados" não pode virar código de cliente pelos números da frase."""
+    df, x = clientes.ler_arquivo(_cli("c_rodape.xlsx", [(1, "LOJA A"), ("Total", None), (None, None),
+                                                         ("Filtros aplicados:\nCód. Head Vendas (N1) é 10, 20", None)]))
+    assert df["COD_CLIENTE"].tolist() == ["1"] and x["rodape_export"] == 2
+    assert aborta(clientes.ler_arquivo, _cli("c_total_com_nome.xlsx", [(1, "LOJA A"), ("Total", "LOJA B")]))
 
 
 def test_clientes_le_codigo_e_nome_e_tolera_linha_repetida_igual():

@@ -33,6 +33,12 @@ def ler_arquivo(arq: Path) -> tuple[pd.DataFrame, dict]:
     except ValueError:
         abortar(f"{arq.name}: aba '{aba}' nao encontrada.")
     df = mapear_colunas(bruto.dropna(how="all"), cfg["colunas"], arq).reset_index(drop=True)
+    # 14/10/2026: o export do BI (Estrutura de Clientes_20261014) termina com as linhas "Total" e "Filtros aplicados: ..."
+    # na coluna do codigo e o resto vazio. Saem aqui, contadas; o "Filtros aplicados" viraria um codigo falso em digitos()
+    # (junta os numeros da frase). Qualquer outra linha sem codigo continua abortando.
+    cru = df["COD_CLIENTE"].astype("string").str.strip()
+    rodape = (df["NOME_CLIENTE"].isna() & (cru.str.fullmatch(r"(?i)total") | cru.str.startswith("Filtros aplicados"))).fillna(False)
+    df = df[~rodape].reset_index(drop=True)
     df["COD_CLIENTE"] = digitos(df["COD_CLIENTE"])
     df["NOME_CLIENTE"] = texto(df["NOME_CLIENTE"])
 
@@ -49,4 +55,5 @@ def ler_arquivo(arq: Path) -> tuple[pd.DataFrame, dict]:
     tam = df["NOME_CLIENTE"].str.len()
     maior = int(tam.max()) if tam.notna().any() else 0
     return df, {"clientes": len(df), "sem_nome": int(df["NOME_CLIENTE"].isna().sum()), "repetidas_iguais": repetidas,
-                "maior_nome": maior, "nomes_no_tamanho_maximo": int((tam == maior).sum()) if maior else 0}
+                "maior_nome": maior, "nomes_no_tamanho_maximo": int((tam == maior).sum()) if maior else 0,
+                "rodape_export": int(rodape.sum())}

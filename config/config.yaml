@@ -119,13 +119,15 @@ fontes:
     pasta: "../../bases compartilhadas"
     padrao: "Hierarquia_*.xlsx"
     data_regex: '^Hierarquia_(\d{8})\.xlsx$'
-    aba: "Hierarquia Vendas"
+    # 14/10/2026: Hierarquia_20261014 do export novo: aba "Export" e o N4 passou de Representante para Vendedor
+    # ("Vendedor Novo (N4)"); as 2 linhas de rodape sem cliente caem no dropna do COD_CLIENTE.
+    aba: "Export"
     coluna_cliente: "Cód. cliente"
     niveis:                         # nivel -> [coluna do codigo, coluna do nome]
       N1: ["Cód. Head Vendas (N1)", "Nome Head Vendas (N1)"]
       N2: ["Cód. Gerente Vendas (N2)", "Nome Gerente Vendas (N2)"]
       N3: ["Cód. Executivo Vendas (N3)", "Nome Executivo Vendas (N3)"]
-      N4: ["Cód. Representante (N4)", "Nome Representante (N4)"]
+      N4: ["Cód. Vendedor Novo (N4)", "Nome Vendedor Novo (N4)"]
 
   # D-51 (02/10/2026, Douglas): o cadastro de nomes passou a ser a Estrutura de Clientes da pasta compartilhada (a mesma
   # que o Gerencial lê; vale a de data mais recente no nome). Medido antes: as 2.973 lojas da rota com o MESMO nome do
@@ -135,7 +137,7 @@ fontes:
     padrao: "Estrutura de Clientes_*.xlsx"
     data_regex: '^Estrutura de Clientes_(\d{8})\.xlsx$'
     obrigatorio: false              # false = arquivo ausente ou loja da rota sem nome nele gera AVISO; true = aborta
-    aba: "Planilha1"
+    aba: "Export"                   # 14/10/2026: Estrutura de Clientes_20261014 (era Planilha1)
     colunas:
       "Cód. cliente": COD_CLIENTE
       "Cliente": NOME_CLIENTE
