@@ -17,7 +17,7 @@ Pendências abertas em `docs/10_DECISOES.md` (P-17, P-19, P-20).
 cd "C:\Users\dldsouza\OneDrive - Dori Alimentos S.A\Documentos\PAINÉIS - SCORECARDS\Painéis - Alavancas\ROTA"
 python run_rota.py            # verificar -> ingerir -> modelar -> calcular -> painel (pasta local) -> gravar curated + qualidade   (~5 s)
 python run_rota.py --forcar   # relê todas as bases ignorando o cache
-python tests/test_leitores.py # 36 testes dos leitores (não precisa de pytest)
+python tests/test_leitores.py # 37 testes dos leitores (não precisa de pytest)
 python tests/test_regras.py   # 28 testes das regras de visita, pedido, indicadores, sell-in e meses
 python run_rota.py --ensaio       # ensaia a publicacao em pasta local (nao toca em Paineis Comerciais)
 python run_rota.py --publicar     # publica — so com publicacao.liberada: true no config (D-28)
