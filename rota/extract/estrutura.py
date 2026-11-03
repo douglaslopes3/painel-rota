@@ -26,7 +26,7 @@ from pathlib import Path
 import pandas as pd
 
 from ..utils.config import CFG, caminho
-from ..utils.log import abortar
+from ..utils.log import abortar, log
 from ..utils.texto import chave_texto, digitos, texto
 from .comum import arquivo_mais_recente
 
@@ -144,11 +144,27 @@ def montar(depara: pd.DataFrame, base: pd.DataFrame, rota: pd.DataFrame) -> tupl
                  "N3_NOME": "N3_NOME_BASE", "N1_COD": "N1_BASE"}).reset_index(drop=True)
     cad = ["N1_COD", "N2_COD", "N3_COD"]
     pela_rota = j[casa].drop_duplicates(["COD_VENDEDOR"] + cad)
+    # 26/10/2026 (Douglas): supervisor (N3) DECLARADO para o vendedor cuja cadeia ficou ambigua na base comum. Vale so
+    # quando a base traz mais de uma cadeia para o N4; o cliente cuja linha na base aponta para outro N3 continua com quem
+    # visita (sob o N3 declarado) e sai no log. Vazio = regra original (cadeia ambigua aborta).
+    declarado = {str(k): str(v) for k, v in (CFG["fontes"]["hierarquia"].get("supervisor_do_vendedor") or {}).items()}
     linhas, ruins = [], []
     for n4 in depara["N4_COD"]:
         ch = pela_rota[pela_rota["COD_VENDEDOR"] == n4][cad]
         if not len(ch):
             ch = base[base["N4_COD"] == n4][cad].drop_duplicates()
+        if len(ch) > 1 and n4 in declarado:
+            escolhida = ch[ch["N3_COD"] == declarado[n4]]
+            if len(escolhida) != 1:
+                abortar(f"hierarquia: supervisor declarado {declarado[n4]} para o vendedor {n4} "
+                        f"(`fontes.hierarquia.supervisor_do_vendedor`) nao esta entre as cadeias da base: "
+                        f"{[tuple(x) for x in ch.itertuples(index=False)]}")
+            fora = j[casa & (j["COD_VENDEDOR"] == n4) & (j["N3_COD"] != declarado[n4])]
+            log(f"hierarquia: vendedor {n4} mantido sob o supervisor declarado {declarado[n4]}; "
+                f"{fora['COD_CLIENTE'].nunique()} cliente(s) com outro N3 na base ficam com ele: "
+                f"{sorted(fora[['COD_CLIENTE', 'N3_COD']].drop_duplicates().itertuples(index=False, name=None))[:10]}",
+                "aviso")
+            ch = escolhida
         if len(ch) != 1:
             ruins.append((n4, [tuple(x) for x in ch.itertuples(index=False)]))
             continue

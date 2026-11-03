@@ -35,8 +35,9 @@ O que está marcado **A PREENCHER** depende de informação que só o Douglas te
    python run_rota.py --publicar
    ```
 
-   O ensaio copia para uma pasta local (conferir `ENSAIO: 9 copiado(s) … 0 erro(s)`); o `--publicar` copia para `Painéis Comerciais`
-   (conferir `PUBLICAR: 9 copiado(s) … 0 erro(s)`). Painel que não mudou aparece como `sem mudanca` e não é recopiado.
+   O ensaio copia para uma pasta local (conferir `ENSAIO: 10 copiado(s) … 0 erro(s)`); o `--publicar` copia para `Painéis Comerciais`
+   (conferir `PUBLICAR: 10 copiado(s) … 0 erro(s)`): as 9 pastas dos usuários + a versão full do head em `Dashboard - Full` (D-65; linha
+   `… 20 - ADEMIR -> Dashboard - Full`). Painel que não mudou aparece como `sem mudanca` e não é recopiado.
 
 ## Os três modos da publicação
 
@@ -44,13 +45,18 @@ O que está marcado **A PREENCHER** depende de informação que só o Douglas te
 |---|---|---|
 | `python run_rota.py` | gera os 9 painéis em pasta local e LISTA o plano de publicação | não |
 | `python run_rota.py --ensaio` | além disso, copia para `%LOCALAPPDATA%\Dori\ROTA\ensaio_publicacao\Gerencial` | não |
-| `python run_rota.py --publicar` | copia para `Painéis Comerciais\Gerencial\<usuário>\Painel_Rota.html` | **sim**, e só se `publicacao.liberada: true` |
+| `python run_rota.py --publicar` | copia para `Painéis Comerciais\Gerencial\<usuário>\Painel_Rota.html` e o painel do head (N1) também para `Painéis Comerciais\Gerencial\Dashboard - Full\Painel_Rota.html` (D-65) | **sim**, e só se `publicacao.liberada: true` |
 
 **A trava (D-28):** `publicacao.liberada` em `config/config.yaml`. Com `false`, `--publicar` recusa e não copia nada. Está **`true`
 desde 02/10/2026** (D-50, liberada pelo Douglas depois da validação com o time); voltar para `false` só se for preciso congelar a publicação.
 
 Regras da cópia: tudo ou nada (se um painel falhar na geração, nenhum é publicado); o arquivo vai para um `.tmp` e troca de nome
 no fim; o md5 é conferido depois; nada é apagado na pasta do usuário (os painéis do Gerencial e do DN moram lá).
+
+**Cópia extra — versão full (D-65):** `publicacao.copias_extras` no config (hoje `nivel: N1`, `pasta: "Dashboard - Full"`) copia o painel
+do head também para `Gerencial\Dashboard - Full\Painel_Rota.html`, ao lado do `Dashboard_Gerencial.html` e do `Cadastro_Turbinado.html`
+(que não são tocados), para o Santarosa acessar. Mesmas regras acima. Se não houver exatamente 1 visão N1 gerada, só essa cópia dá erro
+(`copia extra exige 1 visao N1`) e as 9 pastas seguem. Para desligar: `copias_extras: []`.
 
 ## Virada do mês (≈ 1 hora) — D-45: o mês fechado continua no painel
 
@@ -72,6 +78,10 @@ no fim; o md5 é conferido depois; nada é apagado na pasta do usuário (os pain
 6. Feriados do mês → `calendario.feriados` no config (feriado não conta como visita, D-32).
 7. Vendedor que saiu → data na coluna `ENCERRADA EM` do de-para (a posição fica lá, para os meses fechados). Vendedor novo → linha nova
    no de-para e no filtro N4 dos exports do BI.
+
+**Mês acabou e a rota do mês novo não chegou (D-66):** deixar as bases do mês novo em `_versoes/` (check-ins, pedidos e o `Projeto Rota_AAAAMM.xlsx` do mês novo), salvar a carteira mais recente com o sufixo do mês que acabou (ela não tem mês: é a foto do dia; a antiga vai para
+`bases/SellIn/_versoes/`) e declarar `painel.mes_corrente_ate: "AAAA-MM-último dia"` no config. Avisos esperados nesse período: `painel.mes_corrente_ate: mes corrente vai ate …`, `os 3 arquivos nao cobrem os mesmos meses` e `carteira x cliente … CARTEIRA diferente` (o export de cliente do mês que acabou vem com a coluna de carteira vazia). Quando a rota chegar: voltar ou
+reextrair as bases do mês novo, ter também o `Proejto Rota Faturado_AAAAMM.xlsx` (cada mês exige cliente e faturado) e pôr `null` em `mes_corrente_ate`.
 
 No painel, o seletor "Mês" mostra o mês em andamento e os últimos 12 meses fechados (`painel.meses_fechados`).
 

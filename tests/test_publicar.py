@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Testes da etapa 6 · publicar (D-39): a trava da D-28, o tudo ou nada e a cópia conferida.
+"""Testes da etapa 6 · publicar (D-39): a trava da D-28, o tudo ou nada, a cópia conferida e a cópia extra do head (D-65).
 
     python tests/test_publicar.py
 
@@ -27,17 +27,18 @@ TMP = Path(tempfile.mkdtemp(prefix="rota_pub_"))
 L.abrir()
 
 
-def _cenario(nome: str) -> dict:
-    """Dois painéis 'gerados' em pasta temporária; destino real e ensaio apontados para dentro dela."""
+def _cenario(nome: str, extras: list | None = None) -> dict:
+    """Dois painéis 'gerados' (1 head N1 + 1 supervisor N3) em pasta temporária; destino real e ensaio apontados para dentro
+    dela. `extras` = `publicacao.copias_extras` do cenário (padrão: nenhuma, para os testes da D-39 não mudarem)."""
     raiz = TMP / nome
     (raiz / "local").mkdir(parents=True)
     CFG["publicacao"].update({"destino": str(raiz / "real"), "pasta_ensaio": str(raiz / "ensaio"), "liberada": False,
-                              "criar_pasta": True, "pular_se_identico": True})
+                              "criar_pasta": True, "pular_se_identico": True, "copias_extras": extras or []})
     gerados = {}
-    for rot in ("20 - ATACADO - HEAD UM", "2310 - Superv_PR/CO - FULANO"):
+    for rot, nivel in (("20 - ATACADO - HEAD UM", "N1"), ("2310 - Superv_PR/CO - FULANO", "N3")):
         arq = raiz / "local" / (publicar.pasta_usuario(rot) + ".html")
         arq.write_text("<html>" + rot + "</html>", encoding="utf-8")
-        gerados[rot] = {"arquivo": str(arq)}
+        gerados[rot] = {"arquivo": str(arq), "nivel": nivel}
     return gerados
 
 
@@ -96,6 +97,48 @@ def test_pasta_inexistente_com_criar_pasta_desligado_e_erro_so_daquela_visao():
     (TMP / "sem_pasta" / "real" / "20 - ATACADO - HEAD UM").mkdir(parents=True)
     r = publicar.executar(g, [], "publicar")
     assert [i["situacao"].split(":")[0] for i in r["itens"]] == ["publicado", "erro"] and len(r["erros"]) == 1
+
+
+FULL = [{"nivel": "N1", "pasta": "Dashboard - Full"}]
+
+
+def test_copia_extra_leva_o_head_para_a_pasta_full_sem_apagar_o_dashboard():
+    g = _cenario("full", FULL)
+    vizinho = TMP / "full" / "real" / "Dashboard - Full" / "Dashboard_Gerencial.html"
+    vizinho.parent.mkdir(parents=True)
+    vizinho.write_text("gerencial full", encoding="utf-8")
+    CFG["publicacao"]["liberada"] = True
+    r = publicar.executar(g, [], "publicar")
+    assert not r["erros"] and [i["situacao"] for i in r["itens"]] == ["publicado", "publicado", "publicado"]
+    assert _arquivos(TMP / "full" / "real") == ["20 - ATACADO - HEAD UM/Painel_Rota.html", "2310 - Superv_PR-CO - FULANO/Painel_Rota.html",
+                                                "Dashboard - Full/Dashboard_Gerencial.html", "Dashboard - Full/Painel_Rota.html"]
+    full = (TMP / "full" / "real" / "Dashboard - Full" / "Painel_Rota.html").read_text(encoding="utf-8")
+    assert full == Path(g["20 - ATACADO - HEAD UM"]["arquivo"]).read_text(encoding="utf-8")          # é o painel do head, byte a byte
+    assert vizinho.read_text(encoding="utf-8") == "gerencial full"
+    assert [i["situacao"] for i in publicar.executar(g, [], "publicar")["itens"]] == ["sem mudanca"] * 3
+
+
+def test_copia_extra_no_ensaio_vai_para_a_pasta_de_ensaio():
+    g = _cenario("full_ensaio", FULL)
+    r = publicar.executar(g, [], "ensaio")
+    assert not r["erros"] and not (TMP / "full_ensaio" / "real").exists()
+    assert "Dashboard - Full/Painel_Rota.html" in _arquivos(TMP / "full_ensaio" / "ensaio")
+
+
+def test_copia_extra_sem_visao_do_nivel_e_erro_so_dela():
+    g = _cenario("full_sem_n1", FULL)
+    g = {r: v for r, v in g.items() if v["nivel"] != "N1"}
+    CFG["publicacao"]["liberada"] = True
+    r = publicar.executar(g, [], "publicar")
+    assert [i["situacao"].split(":")[0] for i in r["itens"]] == ["publicado", "erro"] and len(r["erros"]) == 1
+    assert not (TMP / "full_sem_n1" / "real" / "Dashboard - Full").exists()
+
+
+def test_copia_extra_entra_no_tudo_ou_nada():
+    g = _cenario("full_falha", FULL)
+    CFG["publicacao"]["liberada"] = True
+    r = publicar.executar(g, ["'2310 - X': VAZAMENTO"], "publicar")
+    assert r["erros"] and not (TMP / "full_falha" / "real").exists()
 
 
 if __name__ == "__main__":

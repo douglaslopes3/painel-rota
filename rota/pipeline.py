@@ -237,6 +237,19 @@ def _ate_dos_dados(fv, fp) -> pd.Timestamp:
     return min(fv["DATA"].max(), fp["DATA_EMISSAO"].max())
 
 
+def _ate_declarado(ate: pd.Timestamp) -> pd.Timestamp:
+    """D-66: `painel.mes_corrente_ate` leva o mês corrente até o dia declarado, se for do mesmo mês e não anterior aos dados."""
+    txt = CFG["painel"].get("mes_corrente_ate")
+    if not txt:
+        return ate
+    dec = pd.Timestamp(txt)
+    if dec.strftime("%Y-%m") != ate.strftime("%Y-%m") or dec < ate:
+        L.log(f"painel.mes_corrente_ate = {txt} ignorado: os dados chegam a {ate:%d/%m/%Y} — tirar a linha do config (D-66)", "aviso")
+        return ate
+    L.log(f"painel.mes_corrente_ate: mes corrente vai ate {dec:%d/%m/%Y} (check-in e pedido ate {ate:%d/%m/%Y}; D-66)", "aviso")
+    return dec
+
+
 def _calcular(m: dict) -> dict:
     """Indicadores e conferências de soma, por MÊS (D-45): o mês corrente vai até a última data com dados; cada mês fechado
     (anterior, presente nas bases, até `painel.meses_fechados`) vai até o último dia do mês."""
@@ -244,7 +257,7 @@ def _calcular(m: dict) -> dict:
     fv, fp = m["FATO_VISITA"], m["FATO_PEDIDO"]
     lojas = metricas.loja_mes(m)
     diario = metricas.diario_vendedor(lojas, fv, fp)
-    ate = _ate_dos_dados(fv, fp)
+    ate = _ate_declarado(_ate_dos_dados(fv, fp))
     mes_corrente = ate.strftime("%Y-%m")
     meses_rota = sorted(lojas["ANO_MES"].unique())
     if mes_corrente not in meses_rota:
@@ -350,7 +363,7 @@ def _painel(m: dict, calc: dict, hier, si=None, bases_mes: dict | None = None) -
             continue
         nomes.add(nome)
         tc = totais[calc["_mes"]][v["ROTULO"]]
-        gerados[v["ROTULO"]] = {"arquivo": str(arq), "kb": round(arq.stat().st_size / 1024, 1), "meses": meses, **tc}
+        gerados[v["ROTULO"]] = {"arquivo": str(arq), "nivel": v["NIVEL"], "kb": round(arq.stat().st_size / 1024, 1), "meses": meses, **tc}
         L.log(f"{v['NIVEL']} {v['ROTULO']:<46} {len(partes[-1]['vend']):>2} vendedores {len(partes[-1]['lojas']):>5,} lojas | {len(meses)} mes(es) -> {arq.name} ({arq.stat().st_size / 1024:,.0f} KB)", "ok")
     for mes in meses:
         for e in painel.conferir_niveis(totais[mes], visoes):

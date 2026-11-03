@@ -4,6 +4,10 @@
     <publicacao.destino>/<rótulo da hierarquia>/<painel.arquivo>
     ex.: Painéis Comerciais/Gerencial/2110 - Superv_SPC 1 - MARCO MASSON/Painel_Rota.html
 
+Cópias extras (D-65, `publicacao.copias_extras`): a visão de um nível (hoje o N1, a versão "full" do Ademir) vai TAMBÉM para
+uma pasta fixa, relativa ao destino — `Painéis Comerciais/Gerencial/Dashboard - Full/Painel_Rota.html`, para o Santarosa.
+É o mesmo HTML, com as mesmas regras abaixo.
+
 Três modos, do mais inofensivo ao real:
 
     plano    (padrão)      só LISTA o que seria copiado e para onde. Não grava nada.
@@ -52,18 +56,36 @@ def base(modo: str) -> Path:
     return caminho(os.path.expandvars(str(pub["pasta_ensaio" if modo == "ensaio" else "destino"]))).resolve()
 
 
-def plano(gerados: dict, modo: str) -> list[dict]:
-    """`gerados`: rótulo da visão -> {"arquivo": caminho do HTML local, …}. Uma linha por visão, sem gravar nada."""
-    raiz, nome = base(modo), CFG["painel"]["arquivo"]
+def _item(rotulo: str, origem: Path, destino: Path) -> dict:
+    md5 = _md5(origem)
+    igual = destino.exists() and destino.stat().st_size == origem.stat().st_size and _md5(destino) == md5
+    return {"rotulo": rotulo, "origem": str(origem), "destino": str(destino), "md5": md5, "pasta_existe": destino.parent.exists(),
+            "situacao": "sem mudanca" if igual else ("substitui" if destino.exists() else "novo")}
+
+
+def _extras(gerados: dict, raiz: Path, nome: str) -> list[dict]:
+    """D-65: uma linha por `publicacao.copias_extras` ({nivel, pasta}). A visão do nível tem de ser ÚNICA entre as geradas;
+    zero ou mais de uma vira item com erro (só esta cópia falha, as pastas dos usuários seguem)."""
     out = []
-    for rotulo, g in sorted(gerados.items()):
-        origem = Path(g["arquivo"])
-        destino = raiz / pasta_usuario(rotulo) / nome
-        md5 = _md5(origem)
-        igual = destino.exists() and destino.stat().st_size == origem.stat().st_size and _md5(destino) == md5
-        out.append({"rotulo": rotulo, "origem": str(origem), "destino": str(destino), "md5": md5, "pasta_existe": destino.parent.exists(),
-                    "situacao": "sem mudanca" if igual else ("substitui" if destino.exists() else "novo")})
+    for cx in CFG["publicacao"].get("copias_extras") or []:
+        nivel, pasta = str(cx["nivel"]), str(cx["pasta"])
+        cand = sorted(r for r, g in gerados.items() if g.get("nivel") == nivel)
+        destino = raiz / pasta / nome
+        if len(cand) != 1:
+            motivo = "nenhuma visao gerada" if not cand else f"{len(cand)} visoes ({', '.join(cand)})"
+            out.append({"rotulo": f"{nivel} -> {pasta}", "origem": "", "destino": str(destino), "md5": "", "extra": True,
+                        "pasta_existe": destino.parent.exists(), "situacao": f"erro: copia extra exige 1 visao {nivel}; ha {motivo}"})
+            continue
+        out.append({**_item(f"{cand[0]} -> {pasta}", Path(gerados[cand[0]]["arquivo"]), destino), "extra": True})
     return out
+
+
+def plano(gerados: dict, modo: str) -> list[dict]:
+    """`gerados`: rótulo da visão -> {"arquivo": caminho do HTML local, "nivel": N1|N2|N3, …}. Uma linha por visão (pasta do
+    usuário) e uma por cópia extra (D-65), sem gravar nada."""
+    raiz, nome = base(modo), CFG["painel"]["arquivo"]
+    out = [_item(rotulo, Path(g["arquivo"]), raiz / pasta_usuario(rotulo) / nome) for rotulo, g in sorted(gerados.items())]
+    return out + _extras(gerados, raiz, nome)
 
 
 def _copiar(item: dict) -> str:
@@ -110,7 +132,9 @@ def executar(gerados: dict, falhas: list[str], modo: str = "plano") -> dict:
 
     res["itens"] = plano(gerados, modo)
     for it in res["itens"]:
-        if modo != "plano":
+        if it["situacao"].startswith("erro"):                       # cópia extra sem visão única (D-65): nada a copiar
+            res["erros"].append(f"{it['rotulo']}: {it['situacao']}")
+        elif modo != "plano":
             it["situacao"] = _copiar(it)
             if it["situacao"].startswith("erro"):
                 res["erros"].append(f"{it['rotulo']}: {it['situacao']}")

@@ -404,6 +404,40 @@ def test_d52_orcado_vem_do_arquivo_de_metas_e_cobre_loja_que_o_export_nao_traz()
     assert (arq["ORCADO_SI"], arq["META_SI"], arq["LOJAS_SI"]) == (150, 150, 2)
 
 
+def test_d66_ultimo_dia_de_rota_leva_o_faturado_ate_o_fim_dos_dados():
+    """D-66: última rota em 09/10 e dados até 31/10: mês e semana do último dia pegam o faturado depois dele; o escopo dia não."""
+    fat = pd.concat([SI["faturado"], SI["faturado"].iloc[[0]].assign(DATA_FATURAMENTO=T("2026-10-31"), RECEITA=1000.0)], ignore_index=True)
+    si = {"cliente": SI["cliente"], "carteira": SI["carteira"], "faturado": fat}
+    prep = lambda ate: _com_cfg("calendario", "semana", "faixa_do_mes", lambda: painel.preparar(M, L, T(ate), si))   # noqa: E731
+    P31, P09 = prep("2026-10-31"), prep("2026-10-09")
+    cod = fat.loc[len(fat) - 1, "COD_CLIENTE"]
+    v = L.loc[L.COD_CLIENTE == cod, "COD_VENDEDOR"].iloc[0]
+    assert P31["agg"]["mes"][-1].loc[v]["FATURADO_SI"] - P09["agg"]["mes"][-1].loc[v]["FATURADO_SI"] == 1000
+    assert P31["agg"]["dia"][-1].loc[v]["FATURADO_SI"] == P09["agg"]["dia"][-1].loc[v]["FATURADO_SI"]
+    assert P31["agg"]["mes"][0].loc[v]["FATURADO_SI"] == P09["agg"]["mes"][0].loc[v]["FATURADO_SI"]    # dia de rota anterior nao muda
+    J = painel.montar(P31, DV, V_HEAD, "x")
+    assert (J["dias"][-1]["dm"], J["dias"][-1]["df"], J["dias"][0]["df"]) == (9, 31, J["dias"][0]["dm"])
+    painel.validar(J, P31, DV, V_HEAD)
+
+
+def test_d66_data_da_carteira_vem_do_export_nao_do_faturado():
+    """D-66: o card da carteira mostra a foto do export (ultima Data Pedido); sem data na carteira, fica vazio e a tela usa a do faturado."""
+    cart = SI["carteira"].assign(DATA_PEDIDO=T("2026-11-03"))
+    com = {"cliente": SI["cliente"], "carteira": cart, "faturado": SI["faturado"]}
+    prep = lambda si: _com_cfg("calendario", "semana", "faixa_do_mes", lambda: painel.preparar(M, L, T("2026-10-07"), si))   # noqa: E731
+    assert prep(com)["sellin"]["carteira_ate"] == "03/11/2026"
+    sem = {**com, "carteira": cart.assign(DATA_PEDIDO=pd.NaT).iloc[0:0]}
+    assert prep(sem)["sellin"]["carteira_ate"] is None
+    assert prep(com)["sellin"]["sem_carteira"] is False and prep({**sem, "_sem": ["carteira"]})["sellin"]["sem_carteira"] is True
+
+
+def test_d66_data_declarada_do_mes_corrente():
+    """D-66: `painel.mes_corrente_ate` estende o mes dos dados; data de outro mes ou anterior aos dados e ignorada."""
+    from rota import pipeline
+    for declarada, esperado in (("2026-10-31", "2026-10-31"), ("2026-11-30", "2026-10-30"), ("2026-10-15", "2026-10-30"), (None, "2026-10-30")):
+        assert _com_cfg("painel", "mes_corrente_ate", declarada, lambda: pipeline._ate_declarado(T("2026-10-30"))) == T(esperado)
+
+
 def test_sellin_sem_faturamento_no_mes_nao_quebra_o_painel():
     """Virada do mes (D-48): o export de faturado pode vir sem nenhuma linha no 1º dia. O painel sai, com o carimbo 'sem faturamento'."""
     vazio = {"cliente": SI["cliente"], "carteira": SI["carteira"],

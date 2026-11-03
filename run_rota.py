@@ -5,6 +5,7 @@
     python run_rota.py --forcar   ignora o cache: relê todas as bases
     python run_rota.py --ensaio   além de gerar, ENSAIA a publicação numa pasta local (não toca em Painéis Comerciais)
     python run_rota.py --publicar publica nas pastas dos usuários — só funciona com `publicacao.liberada: true` no config (D-28)
+                                  + cópia do painel do head (N1, versão full) em Gerencial/Dashboard - Full (D-65)
 
 Sem --ensaio nem --publicar, a etapa de publicação só LISTA o que seria copiado e para onde.
 
@@ -31,7 +32,7 @@ def main() -> int:
     ap.add_argument("--forcar", action="store_true", help="relê todas as bases mesmo sem mudança")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--ensaio", action="store_true", help="ensaia a publicação numa pasta local (não toca no destino real)")
-    g.add_argument("--publicar", action="store_true", help="publica nas pastas dos usuários (exige publicacao.liberada: true no config)")
+    g.add_argument("--publicar", action="store_true", help="publica nas pastas dos usuários + versão full do head em Dashboard - Full (exige publicacao.liberada: true no config)")
     a = ap.parse_args()
     from rota import pipeline
     return pipeline.executar(forcar=a.forcar, modo_publicacao="publicar" if a.publicar else ("ensaio" if a.ensaio else "plano"))

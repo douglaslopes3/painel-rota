@@ -128,6 +128,12 @@ fontes:
       N2: ["Cód. Gerente Vendas (N2)", "Nome Gerente Vendas (N2)"]
       N3: ["Cód. Executivo Vendas (N3)", "Nome Executivo Vendas (N3)"]
       N4: ["Cód. Vendedor Novo (N4)", "Nome Vendedor Novo (N4)"]
+    # 26/10/2026 (Douglas): supervisor (N3) DECLARADO por vendedor (N4) quando a hierarquia traz mais de uma cadeia para
+    # ele. Hierarquia_20261026: o cliente 1038410 da Iracema (107) veio sob 2110 - Marco Masson; os outros 144 sob
+    # 2120 - Robson Dias. Decisao: no Rota o cliente fica com a Iracema, sob o Robson. Tirar a linha quando a base voltar
+    # a ter uma cadeia so para o vendedor (sem a linha, cadeia ambigua volta a abortar).
+    supervisor_do_vendedor:
+      "107": "2120"
 
   # D-51 (02/10/2026, Douglas): o cadastro de nomes passou a ser a Estrutura de Clientes da pasta compartilhada (a mesma
   # que o Gerencial lê; vale a de data mais recente no nome). Medido antes: as 2.973 lojas da rota com o MESMO nome do
@@ -285,6 +291,10 @@ painel:
   meses_fechados: 12
   # tabela e gráfico abrem neste período (dia | sem | mes); o botão Período continua na tela
   periodo_inicial: mes
+  # D-66 (03/11/2026, Douglas): último dia do mês corrente, DECLARADO, para quando o mês acabou e a rota do mês seguinte ainda não
+  # chegou (as bases do mês novo ficam em _versoes/). Sem isto, o mês vai até o último dia com check-in E pedido. Data de outro
+  # mês ou anterior aos dados é ignorada, com aviso. null = sem data declarada. TIRAR quando a rota de nov/26 entrar.
+  mes_corrente_ate: "2026-10-31"
   faixas:                           # cores dos percentuais: >= verde, >= ambar, abaixo vermelho (protótipo 2: 90/60)
     verde: 90
     ambar: 60
@@ -300,6 +310,13 @@ publicacao:                         # D-39 · etapa 6. Destino = <destino>/<rót
   pasta_ensaio: "%LOCALAPPDATA%/Dori/ROTA/ensaio_publicacao/Gerencial"   # `--ensaio` copia para cá (pasta local), nunca para o destino real
   criar_pasta: true                 # pasta do usuário inexistente: criar e avisar (D-05). false = erro naquela visão
   pular_se_identico: true           # mesmo md5 do já publicado = nada é copiado (o OneDrive não ressincroniza)
+  # D-65 (21/10/2026): cópia EXTRA da visão do head (N1, a versão "full" do Ademir) numa pasta fora das pastas por usuário,
+  # para o Santarosa acessar. Mesmo HTML e mesmo nome (`painel.arquivo`), mesmas regras da cópia (tudo ou nada, .tmp, md5,
+  # "sem mudanca"). `pasta` é relativa ao `destino` (no --ensaio, à `pasta_ensaio`). Tem de haver EXATAMENTE 1 visão gerada
+  # no `nivel`; zero ou mais de uma = erro só desta cópia. Lista vazia = sem cópias extras.
+  copias_extras:
+    - nivel: N1
+      pasta: "Dashboard - Full"     # Painéis Comerciais/Gerencial/Dashboard - Full/Painel_Rota.html (pasta já existe: Dashboard_Gerencial.html, Cadastro_Turbinado.html)
 
 qualidade:                          # só para os relatórios de exceção; não muda nenhum número
   visita_curta_min: 1

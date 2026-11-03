@@ -44,6 +44,12 @@ def _pesos_do_dia(pesos: dict | None, semana) -> tuple[float, float]:
     return pesos[semana], sum(pesos[n] for n in nomes[:nomes.index(semana) + 1])
 
 
+def _fim_do_periodo(d: pd.Timestamp, dias_rota: pd.DataFrame, ate: pd.Timestamp) -> pd.Timestamp:
+    """D-66: semana e mês vão até o dia selecionado; o ÚLTIMO dia de rota leva o que vem depois dele até o fim dos dados
+    (faturado de 31/10/2026, sábado, com a última rota em 30/10). O escopo "dia" não muda."""
+    return max(d, ate) if d == dias_rota["DATA"].iloc[-1] else d
+
+
 def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp, si: dict | None = None) -> dict:
     """Tudo o que não depende da visão: dias de rota do mês, indicadores por vendedor × dia × escopo, jornada e, por loja,
     as visitas, os pedidos e o faturado (sell-in) do mês."""
@@ -68,8 +74,9 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
 
     for d, ini_sem, sem in zip(dias_rota["DATA"], dias_rota["SEMANA_INICIO"], dias_rota["SEMANA_NOME"]):
         p_sem, p_acum = _pesos_do_dia(pesos, sem)
-        escopos = {"dia": ([d], 0.0, False), "sem": (pd.date_range(max(ini_sem, ini_mes), d), p_sem, False),
-                   "mes": (pd.date_range(ini_mes, d), p_acum, True)}                     # carteira = a de hoje: só no mês
+        fim = _fim_do_periodo(d, dias_rota, ate)
+        escopos = {"dia": ([d], 0.0, False), "sem": (pd.date_range(max(ini_sem, ini_mes), fim), p_sem, False),
+                   "mes": (pd.date_range(ini_mes, fim), p_acum, True)}                   # carteira = a de hoje: só no mês
         for e, (dias, meta_pct, cart) in escopos.items():
             agg[e].append(calcular(dias, meta_pct, cart))
         # faixas de semanas contíguas terminando na semana do dia (D-47 ajuste): S1–S2, S2–S3... A que começa na própria semana é o
@@ -78,7 +85,7 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
         if not pd.isna(sem) and sem in semanas:
             k_sem = semanas.index(sem)
             for a in range(k_sem):
-                dias = pd.date_range(ini_semana[semanas[a]], d)
+                dias = pd.date_range(ini_semana[semanas[a]], fim)
                 meta = sum(pesos[n] for n in semanas[a:k_sem + 1]) if pesos else 0.0
                 fx[semanas[a]] = calcular(dias, meta, False)
         agg["fx"].append(fx)
@@ -102,7 +109,9 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
         f = f.groupby(["COD_CLIENTE", "DATA_FATURAMENTO"])["RECEITA"].sum().reset_index()
         fat = {c: [[int(r.DATA_FATURAMENTO.day), round(float(r.RECEITA), 2)] for r in g.itertuples()] for c, g in f.groupby("COD_CLIENTE")}
         ult = si["faturado"]["DATA_FATURAMENTO"].max()          # NaT quando o export do mês ainda não tem faturamento (1º dia do mês)
+        cart = si["carteira"]["DATA_PEDIDO"].max() if "DATA_PEDIDO" in si["carteira"] else pd.NaT     # D-66: a carteira é a foto do export, não tem mês
         si_meta = {"ate": "sem faturamento no mês" if pd.isna(ult) else f"{ult:%d/%m/%Y}", "pesos": pesos,
+                   "carteira_ate": None if pd.isna(cart) else f"{cart:%d/%m/%Y}", "sem_carteira": "carteira" in si.get("_sem", []),   # mês sem foto: "—" na tela
                    "semanas": [str(x["nome"]) for x in calendario.faixas()] if pesos else [],
                    "faixas": CFG["painel"]["faixas_meta_sellin"]}
     return {"ate": ate, "mes": mes, "L": L, "dias_rota": dias_rota, "agg": agg, "jornada_dia": metricas.jornada_dia(fv), "vis": vis, "ped": ped,
@@ -157,7 +166,8 @@ def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: 
                  "faixas": CFG["painel"]["faixas"], "rotulo_valor": CFG["painel"]["rotulo_valor"],
                  "situacoes_excluidas": list(CFG["regras"]["pedido"]["situacoes_excluidas"]), "sellin": P["sellin"],
                  "dias_que_nao_contam": [{"sabado": "sábado", "terca": "terça"}.get(x, x) for x in (CFG["regras"]["visita"].get("dias_que_nao_contam") or [])]},
-        "dias": [{"d": f"{r.DATA:%Y-%m-%d}", "dm": int(r.DATA.day), "lab": f"{r.DATA:%d/%m}", "dow": r.DIA_SEMANA, "n": int(r.N_DIA_CICLO),
+        "dias": [{"d": f"{r.DATA:%Y-%m-%d}", "dm": int(r.DATA.day), "df": int(_fim_do_periodo(r.DATA, P["dias_rota"], ate).day),  # df = corte do mês (D-66)
+                  "lab": f"{r.DATA:%d/%m}", "dow": r.DIA_SEMANA, "n": int(r.N_DIA_CICLO),
                   "futuro": bool(r.DATA > ate), "sem": None if pd.isna(r.SEMANA_NOME) else str(r.SEMANA_NOME),
                   "sem_ini": f"{max(r.SEMANA_INICIO, r.DATA.replace(day=1)):%d/%m}", "sem_fim": f"{r.SEMANA_FIM:%d/%m}",
                   # D-54: semana planejada das lojas com rota neste dia, em dia do mes (de si a sf), recortada ao mes
@@ -204,13 +214,13 @@ def validar(J: dict, P: dict, dv: pd.DataFrame, visao: dict) -> None:
             if soma != n:
                 raise PainelInvalido(f"'{rot}', {d['lab']}: {c} dos cards ({soma}) diferente da lista de lojas ({n}).")
         # D-54: no mes ate o dia, visitadas na semana planejada = lojas presenciais vencidas com visita na propria semana ate o dia
-        n = sum(_na_semana(l, J["dias"], d["dm"]) for l in J["lojas"] if l[5] and l[4] <= i)
+        n = sum(_na_semana(l, J["dias"], d["df"]) for l in J["lojas"] if l[5] and l[4] <= i)
         soma = sum(v[C["VISITADAS_NA_SEMANA"]] for v in J["agg"]["mes"][i])
         if soma != n:
             raise PainelInvalido(f"'{rot}', {d['lab']}: VISITADAS_NA_SEMANA do mes nos cards ({soma}) diferente da lista de lojas ({n}).")
         if J["meta"]["sellin"]:                                                   # D-44: faturado do mes nos cards = soma do faturado das lojas
             cards = sum(v[C["FATURADO_SI"]] for v in J["agg"]["mes"][i])
-            lista = sum(f[1] for l in J["lojas"] for f in l[8] if f[0] <= d["dm"])
+            lista = sum(f[1] for l in J["lojas"] for f in l[8] if f[0] <= d["df"])
             if abs(cards - lista) > 0.01 * len(J["lojas"]) + 0.05:              # a lista leva centavos arredondados por loja x dia
                 raise PainelInvalido(f"'{rot}', {d['lab']}: faturado do mes nos cards ({cards:,.2f}) diferente da lista de lojas ({lista:,.2f}).")
     if sum(v[C["LOJAS_SI"]] for v in J["agg"]["mes"][0]) != len(J["lojas"]):
