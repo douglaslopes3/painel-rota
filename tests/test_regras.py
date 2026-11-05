@@ -202,6 +202,27 @@ def test_visita_vale_em_qualquer_dia_da_semana_planejada_ate_a_data():
     assert (k8.ROTEIRO, k8.VISITADAS_NA_SEMANA) == (3, 3)                                       # loja 4 ainda nao vencida em 08/10
 
 
+def test_fora_da_semana_separa_antecipada_e_atrasada():
+    """D-67. Semanas: S1 = 01..07, S2 = 08..14. Loja 4 (rota 09/10, S2) visitada em 02/10: ANTECIPADA, e entra mesmo sem estar no
+    roteiro vencido do período (é o caso do início do mês). Loja 3 (rota 06/10, S1) visitada também em 13/10: ATRASADA."""
+    base = FV[FV.COD_CLIENTE == "3"].iloc[[0]]
+    extra = pd.concat([base.assign(COD_CLIENTE="4", DATA=T("2026-10-02"), NO_DIA_DA_ROTA=False),
+                       base.assign(DATA=T("2026-10-13"), NO_DIA_DA_ROTA=False)], ignore_index=True)
+    fv2 = pd.concat([FV, extra], ignore_index=True)
+    k7 = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-01", "2026-10-07")).iloc[0]
+    assert (k7.ROTEIRO, k7.FORA_DA_SEMANA, k7.FORA_ANTES_DA_SEMANA, k7.FORA_DEPOIS_DA_SEMANA) == (3, 1, 1, 0)   # loja 4 fora das 3 vencidas
+    m14 = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-01", "2026-10-14")).iloc[0]
+    assert (m14.FORA_DA_SEMANA, m14.FORA_ANTES_DA_SEMANA, m14.FORA_DEPOIS_DA_SEMANA) == (2, 1, 1)
+    s2 = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-08", "2026-10-14")).iloc[0]          # a visita de 02/10 fica fora deste período
+    assert (s2.FORA_ANTES_DA_SEMANA, s2.FORA_DEPOIS_DA_SEMANA) == (0, 1)
+    por = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-01", "2026-10-14"), por="COD_VENDEDOR")
+    assert (por.FORA_ANTES_DA_SEMANA.sum(), por.FORA_DEPOIS_DA_SEMANA.sum()) == (1, 1)
+    loja_dupla = pd.concat([fv2, base.assign(DATA=T("2026-10-01"), COD_CLIENTE="4", NO_DIA_DA_ROTA=False),
+                            base.assign(COD_CLIENTE="4", DATA=T("2026-10-20"), NO_DIA_DA_ROTA=False)], ignore_index=True)
+    md = metricas.kpis(L, loja_dupla, FP, pd.date_range("2026-10-01", "2026-10-31")).iloc[0]   # loja 4 antes E depois: entra nas duas, 1 vez cada
+    assert (md.FORA_DA_SEMANA, md.FORA_ANTES_DA_SEMANA, md.FORA_DEPOIS_DA_SEMANA) == (2, 1, 2)
+
+
 def test_cliente_fora_da_rota_fica_na_fato_marcado_e_nao_entra_em_indicador():
     v9 = FV[FV.COD_CLIENTE == "9"].iloc[0]
     assert not v9.NA_ROTA and "9" not in set(L.COD_CLIENTE) and M["FATO_PEDIDO"].query("COD_CLIENTE == '8'").NA_ROTA.iloc[0] == False   # noqa: E712
@@ -233,6 +254,7 @@ def test_painel_so_leva_a_visao_e_os_cards_fecham_com_a_lista():
     mes_0610 = J["agg"]["mes"][1][0]                                          # mês até 06/10, vendedor 101
     assert (mes_0610[C["ROTEIRO"]], mes_0610[C["VISITADAS_NA_SEMANA"]], mes_0610[C["COM_PEDIDO"]], mes_0610[C["VALOR_PEDIDOS"]]) == (3, 2, 1, 100.0)      # sem o Bloqueado (D-33)
     assert {"VISITADAS_NA_SEMANA", "FORA_DA_SEMANA", "VISITA_E_PEDIDO", "SEM_CONTATO"} <= set(J["cols"])     # D-54: o detalhe dos cards depende delas
+    assert {"FORA_ANTES_DA_SEMANA", "FORA_DEPOIS_DA_SEMANA"} <= set(J["cols"])                              # D-67: card, gráfico, tabelas e Excel
     assert "QTD_SOLICITADA" not in J["cols"] and J["horarios"][0][0] == ["09:00", "15:05"]     # D-35: o painel leva o valor; a quantidade saiu
 
 

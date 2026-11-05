@@ -272,7 +272,7 @@ def _calcular(m: dict) -> dict:
     if fora:
         L.log(f"mes(es) fechado(s) fora do painel (painel.meses_fechados = {n_fechados}): {fora} — seguem na camada curada", "aviso")
     soma_cols = ["ROTEIRO", "VISITADAS_NO_DIA", "COM_PEDIDO", "VISITA_E_PEDIDO", "SEM_CONTATO", "FORA_DO_ROTEIRO", "TEL_ROTEIRO", "TEL_COM_PEDIDO",
-                "VISITADAS_NA_SEMANA", "FORA_DA_SEMANA"]                    # D-54
+                "VISITADAS_NA_SEMANA", "FORA_DA_SEMANA", "FORA_ANTES_DA_SEMANA", "FORA_DEPOIS_DA_SEMANA"]   # D-54, D-67
     por_mes = {}
     for mes in fechados + [mes_corrente]:
         fechado = mes != mes_corrente
@@ -300,7 +300,8 @@ def _calcular(m: dict) -> dict:
             L.abortar(f"{mes}: aderencia do mes ({int(ad['VISITADAS_NO_MES'])}) nao fecha com kpis.VISITADAS_ATE_A_DATA ({int(total['VISITADAS_ATE_A_DATA'])}).")
         L.log(f"{'MES FECHADO' if fechado else 'MES CORRENTE'} {mes} ATE {ate_m:%d/%m/%Y} | roteiro vencido {int(total['ROTEIRO']):,} | visitadas no dia da rota "
               f"{int(total['VISITADAS_NO_DIA']):,} ({total['PCT_VISITA_NO_DIA']:.1f}%) | VISITADAS NA SEMANA PLANEJADA (D-54) {int(total['VISITADAS_NA_SEMANA']):,} "
-              f"({total['PCT_VISITA_NA_SEMANA']:.1f}%) | fora da semana {int(total['FORA_DA_SEMANA']):,} | fora do roteiro {int(total['FORA_DO_ROTEIRO']):,} | ADERENCIA NO MES (D-03) "
+              f"({total['PCT_VISITA_NA_SEMANA']:.1f}%) | fora da semana {int(total['FORA_DA_SEMANA']):,} (antecipada {int(total['FORA_ANTES_DA_SEMANA']):,}, "
+              f"atrasada {int(total['FORA_DEPOIS_DA_SEMANA']):,}) | fora do roteiro {int(total['FORA_DO_ROTEIRO']):,} | ADERENCIA NO MES (D-03) "
               f"{int(ad['VISITADAS_NO_MES']):,}/{int(ad['ROTEIRO_VENCIDO']):,} = {ad['PCT_ADERENCIA_MES']:.1f}% | com pedido ({CFG['regras']['pedido']['criterio']}) "
               f"{int(total['COM_PEDIDO']):,} | telefone com pedido {int(total['TEL_COM_PEDIDO']):,}/{int(total['TEL_ROTEIRO']):,}", "ok")
         por_mes[mes] = {"ate": ate_m, "fechado": fechado, "_total": total.to_dict(), "_aderencia": ad.to_dict()}

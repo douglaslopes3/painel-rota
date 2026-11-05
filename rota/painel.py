@@ -21,6 +21,7 @@ from .transform import calendario
 from .utils.config import CFG
 
 COLS = ["ROTEIRO", "VISITADAS_NA_SEMANA", "FORA_DA_SEMANA", "COM_PEDIDO", "VISITA_E_PEDIDO", "SEM_CONTATO",     # D-54: visita na semana planejada
+        "FORA_ANTES_DA_SEMANA", "FORA_DEPOIS_DA_SEMANA",                                                             # D-67: antecipada x atrasada
         "VALOR_PEDIDOS", "TEL_ROTEIRO", "TEL_COM_PEDIDO", "TEL_VALOR_PEDIDOS", "VISITAS_COM_PAR", "MINUTOS_SOMA",      # D-35: valor no painel; quantidade fora
         *metricas.SELLIN_COLS]                                                                                        # D-44: sell-in do BI, lojas da rota
 _DECIMAIS = {"VALOR_PEDIDOS", "TEL_VALOR_PEDIDOS", "MINUTOS_SOMA", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI", "LY_SI"}

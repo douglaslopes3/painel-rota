@@ -54,6 +54,7 @@ def kpis(L: pd.DataFrame, fv: pd.DataFrame, fp: pd.DataFrame, dias, por: str | N
 
     D-54 · VISITADAS_NA_SEMANA = lojas com visita em qualquer dia da SEMANA PLANEJADA (a semana da data da rota), até o último
     dia do período; FORA_DA_SEMANA = lojas visitadas no período num dia fora da semana planejada delas (cada loja conta 1 vez).
+    D-67 · FORA_ANTES_DA_SEMANA (antecipada) e FORA_DEPOIS_DA_SEMANA (atrasada) = as duas partes do fora da semana.
 
     `criterio` (padrão: `regras.pedido.criterio`, D-25) decide o que é "com pedido" e "contato":
       mes    -> a loja tem pedido válido NO MÊS até o último dia do período; "visitada" (visita + pedido, sem contato) = visita
@@ -100,8 +101,12 @@ def kpis(L: pd.DataFrame, fv: pd.DataFrame, fp: pd.DataFrame, dias, por: str | N
     # D-54 · fora da semana: loja (com controle de visita) visitada, dentro do período, num dia fora da semana planejada dela
     fs = vs[~vs["_NA_SEMANA"] & vs["CONTROLA_VISITA"] & vs["DATA"].isin(dias)]
     ks = fs[["ANO_MES", "COD_CLIENTE", "_G"]].drop_duplicates().groupby("_G").size().rename("FORA_DA_SEMANA")
+    # D-67 · o fora da semana em duas partes: ANTECIPADA = visita antes do início da semana planejada; ATRASADA = depois do fim dela.
+    # Cada loja conta 1 vez em cada parte; loja com visita antes E depois entra nas duas (por isso antes + depois >= FORA_DA_SEMANA)
+    ka = fs[fs["DATA"] < fs["SEMANA_INICIO"]][["ANO_MES", "COD_CLIENTE", "_G"]].drop_duplicates().groupby("_G").size().rename("FORA_ANTES_DA_SEMANA")
+    kd = fs[fs["DATA"] > fs["SEMANA_FIM"]][["ANO_MES", "COD_CLIENTE", "_G"]].drop_duplicates().groupby("_G").size().rename("FORA_DEPOIS_DA_SEMANA")
 
-    out = pd.concat([k, kt, kf, ks], axis=1).fillna(0)
+    out = pd.concat([k, kt, kf, ks, ka, kd], axis=1).fillna(0)
     for c in out.columns:
         if "VALOR" not in c and "QTD" not in c:
             out[c] = out[c].astype(int)
