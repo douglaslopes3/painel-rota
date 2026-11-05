@@ -293,8 +293,8 @@ painel:
   periodo_inicial: mes
   # D-66 (03/11/2026, Douglas): último dia do mês corrente, DECLARADO, para quando o mês acabou e a rota do mês seguinte ainda não
   # chegou (as bases do mês novo ficam em _versoes/). Sem isto, o mês vai até o último dia com check-in E pedido. Data de outro
-  # mês ou anterior aos dados é ignorada, com aviso. null = sem data declarada. TIRAR quando a rota de nov/26 entrar.
-  mes_corrente_ate: "2026-10-31"
+  # mês ou anterior aos dados é ignorada, com aviso. null = sem data declarada (o normal; voltou a null em 05/11/2026, com a rota de nov/26).
+  mes_corrente_ate: null
   faixas:                           # cores dos percentuais: >= verde, >= ambar, abaixo vermelho (protótipo 2: 90/60)
     verde: 90
     ambar: 60

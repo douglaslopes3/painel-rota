@@ -9,7 +9,8 @@ na D-50), com **outubro/2026 como mês corrente** (dados até 08/10, faturado at
 novo do Gui adaptado (D-60), **semanas do mês tiradas da coluna `Semana de atendimento` da rota** (D-61; sem ela, regra do Gui: segunda a domingo,
 início do mês na S1), sell-in com o mês no nome do arquivo (D-60) e pesos da meta semanal confirmados: S1 30 · S2 30 · S3 20 · S4 20 (D-62). Desde
 09/10: meta, LY e Δ vs LY nas tabelas por vendedor e por loja (D-58/D-59) e conferência dos filtros do sell-in sem o "Ano mês" da carteira (D-63).
-Em 03/11/2026: **outubro até 31/10 com a data declarada** (`painel.mes_corrente_ate`, D-66), à espera da rota de nov/26; as bases de novembro estão em `_versoes/`.
+Em 03/11/2026: outubro até 31/10 com a data declarada (`painel.mes_corrente_ate`, D-66), à espera da rota de nov/26. Em 05/11/2026: **rota de nov/26
+entrou, novembro é o mês corrente e `mes_corrente_ate` voltou a `null`**; "fora da semana" separado em antecipadas e atrasadas (D-67, publicada).
 Desde 21/10: o `--publicar` leva também a **versão full (painel do head, N1 — Ademir)** para `Painéis Comerciais/Gerencial/Dashboard - Full/Painel_Rota.html`,
 para o Santarosa (D-65; `publicacao.copias_extras` no config).
 Pendências abertas em `docs/10_DECISOES.md` (P-17, P-19, P-20).
