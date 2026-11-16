@@ -24,5 +24,8 @@ desktop.ini
 ~$*
 *.tmp
 
+# Backups locais feitos antes de uma mudança (ex.: _backup_2026-10-26_pre_supervisor_declarado/, D-68)
+_backup_*/
+
 # Ferramentas locais da IA (caminho absoluto da maquina)
 .claude/
