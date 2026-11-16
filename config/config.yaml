@@ -285,7 +285,9 @@ regras:                             # D-02: regras do protótipo 2 (conferidas e
 
 painel:
   arquivo: Painel_Rota.html         # nome estável do arquivo publicado (D-05)
-  niveis_gerados: [N1, N2, N3]      # D-21: 1 head + 3 gerentes + 5 supervisores = 9 painéis. Gerados em pasta local; publicação só ao final (D-28)
+  # D-21: 1 head + 3 gerentes + 5 supervisores = 9 painéis. D-70 (16/11/2026): N4 = mais 1 painel por vendedor com loja na rota do
+  # mês corrente (22 em nov/26), só com as lojas dele. Tirar o N4 da lista volta aos 9. Gerados em pasta local; publicar é outro passo.
+  niveis_gerados: [N1, N2, N3, N4]
   # D-45 (22/09/2026): um único Painel_Rota.html por usuário com o mês corrente + os últimos N meses fechados (seletor de mês na tela).
   # Mês fechado = mês anterior ao corrente presente nas bases, congelado no último dia. 0 = só o mês corrente.
   meses_fechados: 12
@@ -309,6 +311,10 @@ publicacao:                         # D-39 · etapa 6. Destino = <destino>/<rót
   destino: "../../../Painéis Comerciais/Gerencial"          # relativo à raiz do projeto (ROTA/), como no DN; as 9 pastas já existem
   pasta_ensaio: "%LOCALAPPDATA%/Dori/ROTA/ensaio_publicacao/Gerencial"   # `--ensaio` copia para cá (pasta local), nunca para o destino real
   criar_pasta: true                 # pasta do usuário inexistente: criar e avisar (D-05). false = erro naquela visão
+  # D-70 (16/11/2026): níveis em que a pasta NUNCA é criada pelo script. A pasta do vendedor já existe e está compartilhada com ele;
+  # criada aqui, nasceria sem esse compartilhamento. Vendedor sem pasta no destino = erro só do painel dele (os outros seguem):
+  # criar e compartilhar a pasta à mão e rodar de novo. [] = vale o `criar_pasta` para todos.
+  niveis_sem_criar_pasta: [N4]
   pular_se_identico: true           # mesmo md5 do já publicado = nada é copiado (o OneDrive não ressincroniza)
   # D-65 (21/10/2026): cópia EXTRA da visão do head (N1, a versão "full" do Ademir) numa pasta fora das pastas por usuário,
   # para o Santarosa acessar. Mesmo HTML e mesmo nome (`painel.arquivo`), mesmas regras da cópia (tudo ou nada, .tmp, md5,

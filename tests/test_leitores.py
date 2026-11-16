@@ -202,7 +202,9 @@ def test_hierarquia_cabecalho_com_quebra_e_visoes_derivadas():
     assert (x["posicoes"], x["n1"], x["n2"], x["n3"], x["com_login"], len(exc)) == (4, 1, 2, 3, 2, 0)
     assert df["N3_ROTULO"].iloc[0] == "2110 - MARCO MASSON" and df["LOGIN_MERCANET"].iloc[0] == "FSILVA"
     v = estrutura.visoes(df)
-    assert v["NIVEL"].value_counts().to_dict() == {"N3": 3, "N2": 2, "N1": 1}
+    assert v["NIVEL"].value_counts().to_dict() == {"N4": 4, "N3": 3, "N2": 2, "N1": 1}
+    n4 = v[(v.NIVEL == "N4") & (v.COD == "103")].iloc[0]                                        # D-70: o vendedor vê só ele, sob o supervisor dele
+    assert (n4["N3_CODS"], n4["N4_CODS"], n4["ROTULO"]) == (["2110"], ["103"], "103 - BELTRANO SOUZA") and not v[v.NIVEL == "N3"]["N4_CODS"].map(len).any()
     assert v[(v.NIVEL == "N2") & (v.COD == "21000")]["N3_CODS"].iloc[0] == ["2110", "2120"]      # o gerente vê as duas supervisões
 
 

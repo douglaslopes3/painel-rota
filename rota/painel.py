@@ -121,12 +121,24 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
             "checkins_ate": fv["DATA"].max() if len(fv) else pd.NaT, "pedidos_ate": fp["DATA_EMISSAO"].max() if len(fp) else pd.NaT}
 
 
+def _lojas_da_visao(L: pd.DataFrame, visao: dict) -> pd.DataFrame:
+    """Recorte físico (D-05): as lojas dos supervisores da visão; na visão de vendedor (N4, D-70), só as dele."""
+    L = L[L["N3_COD"].isin(set(visao["N3_CODS"]))]
+    n4 = set(visao.get("N4_CODS") or [])
+    return L[L["COD_VENDEDOR"].isin(n4)] if n4 else L
+
+
+def tem_lojas(P: dict, visao: dict) -> bool:
+    """D-70: a visão tem loja na rota deste mês? Vendedor sem loja no mês não tem bloco desse mês no painel dele."""
+    return len(_lojas_da_visao(P["L"], visao)) > 0
+
+
 def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: bool = False) -> dict:
     """Um MÊS de uma visão. `atualizado_em` = data/hora do arquivo de base mais recente (não o relógio): mesma base -> mesmo HTML.
     D-45: os vendedores do mês são as posições da visão COM LOJAS na rota do mês; no mês fechado o nome é o `Executivo` da rota
     daquele mês (o nome da época), no corrente é o do de-para; "usa o app" = login com check-in NO MÊS."""
     ate, n3 = P["ate"], set(visao["N3_CODS"])
-    L = P["L"][P["L"]["N3_COD"].isin(n3)]
+    L = _lojas_da_visao(P["L"], visao)
     vend = dv[dv["N3_COD"].isin(n3) & dv["N4_COD"].isin(set(L["COD_VENDEDOR"]))].copy()
     if fechado:
         vend["N4_NOME"] = vend["N4_COD"].map(P["nomes_rota"]).fillna(vend["N4_NOME"])
@@ -194,11 +206,12 @@ def validar(J: dict, P: dict, dv: pd.DataFrame, visao: dict) -> None:
     """O painel fecha consigo mesmo e com a LOJA_MES, e NADA de fora da visão está no arquivo. Falha -> PainelInvalido."""
     C = {c: i for i, c in enumerate(J["cols"])}
     n3, rot = set(visao["N3_CODS"]), visao["ROTULO"]
-    esperado = set(P["L"][P["L"]["N3_COD"].isin(n3)]["COD_CLIENTE"])
+    Lv = _lojas_da_visao(P["L"], visao)
+    esperado = set(Lv["COD_CLIENTE"])
     no_arquivo = {l[0] for l in J["lojas"]}
     if no_arquivo != esperado:
         raise PainelInvalido(f"'{rot}': VAZAMENTO ou falta de lojas — {len(no_arquivo - esperado)} de fora da visao, {len(esperado - no_arquivo)} faltando.")
-    esperados = set(dv[dv["N3_COD"].isin(n3)]["N4_COD"]) & set(P["L"]["COD_VENDEDOR"])
+    esperados = set(dv[dv["N3_COD"].isin(n3)]["N4_COD"]) & set(Lv["COD_VENDEDOR"])
     if {v["cod"] for v in J["vend"]} != esperados or not {s["cod"] for s in J["sups"]} <= n3:
         raise PainelInvalido(f"'{rot}': vendedores ou supervisores do arquivo diferentes dos da visao.")
     if any(len(t) != len(J["vend"]) for e in ("dia", "sem", "mes") for t in J["agg"][e]) or any(len(h) != len(J["vend"]) for h in J["horarios"]) \
@@ -261,12 +274,23 @@ def totais(J: dict) -> dict[str, int]:
 
 
 def conferir_niveis(gerados: dict[str, dict], visoes: list[dict]) -> list[str]:
-    """Os painéis de um nível somam o nível de cima: Σ supervisores = gerente, Σ gerentes = head. Devolve as diferenças."""
+    """Os painéis de um nível somam o nível de cima: Σ supervisores = gerente, Σ gerentes = head. Devolve as diferenças.
+    D-70: com visões de vendedor (N4) na lista, Σ vendedores = supervisor. Vendedor sem loja no mês não tem total (soma zero);
+    vendedor COM loja cujo painel falhou faz a soma não fechar, e a diferença aparece aqui."""
     erros = []
     por_cod = {(v["NIVEL"], v["COD"]): v for v in visoes}
     n3_tot = {v["COD"]: gerados[v["ROTULO"]] for v in visoes if v["NIVEL"] == "N3" and v["ROTULO"] in gerados}
+    n4 = [v for v in visoes if v["NIVEL"] == "N4"]
     for (nivel, cod), v in por_cod.items():
-        if nivel == "N3" or v["ROTULO"] not in gerados:
+        if nivel == "N4" or v["ROTULO"] not in gerados:
+            continue
+        if nivel == "N3":
+            if n4:
+                filhos = [gerados[x["ROTULO"]] for x in n4 if list(x["N3_CODS"]) == [cod] and x["ROTULO"] in gerados]
+                for c, total in gerados[v["ROTULO"]].items():
+                    soma = sum(f[c] for f in filhos)
+                    if abs(soma - total) > 0.05:
+                        erros.append(f"{v['ROTULO']}: {c} = {total}, mas a soma dos vendedores da {soma}")
             continue
         faltam = [c for c in v["N3_CODS"] if c not in n3_tot]
         if faltam:

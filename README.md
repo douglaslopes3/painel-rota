@@ -22,10 +22,10 @@ cd "C:\Users\dldsouza\OneDrive - Dori Alimentos S.A\Documentos\PAINÉIS - SCOREC
 python run_rota.py            # verificar -> ingerir -> modelar -> calcular -> painel (pasta local) -> gravar curated + qualidade   (~5 s)
 python run_rota.py --forcar   # relê todas as bases ignorando o cache
 python tests/test_leitores.py # 37 testes dos leitores (não precisa de pytest)
-python tests/test_regras.py   # 31 testes das regras de visita, pedido, indicadores, sell-in e meses
+python tests/test_regras.py   # 33 testes das regras de visita, pedido, indicadores, sell-in e meses
 python run_rota.py --ensaio       # ensaia a publicacao em pasta local (nao toca em Paineis Comerciais)
-python run_rota.py --publicar     # publica (9 pastas + versao full do head em Dashboard - Full, D-65) — so com publicacao.liberada: true (D-28)
-python tests/test_publicar.py     # 11 testes: trava, tudo ou nada, copia conferida (D-39) e copia extra do head (D-65)
+python run_rota.py --publicar     # publica (9 pastas + 22 de vendedores, D-70 + versao full do head em Dashboard - Full, D-65) — so com publicacao.liberada: true (D-28)
+python tests/test_publicar.py     # 14 testes: trava, tudo ou nada, copia conferida (D-39), copia extra do head (D-65) e pasta do vendedor (D-70)
 ```
 
 Qualquer falha termina com `PIPELINE ABORTADO`, exit code 1, dizendo o arquivo, a linha e o motivo.

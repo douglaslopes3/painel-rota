@@ -141,6 +141,47 @@ def test_copia_extra_entra_no_tudo_ou_nada():
     assert r["erros"] and not (TMP / "full_falha" / "real").exists()
 
 
+def _com_vendedor(nome: str) -> dict:
+    """Cenário + 1 painel de vendedor (N4), com o N4 na lista dos níveis que não criam pasta (D-70)."""
+    g = _cenario(nome)
+    CFG["publicacao"]["niveis_sem_criar_pasta"] = ["N4"]
+    arq = TMP / nome / "local" / "101.html"
+    arq.write_text("<html>101</html>", encoding="utf-8")
+    g["101 - FULANO"] = {"arquivo": str(arq), "nivel": "N4"}
+    return g
+
+
+def test_d70_vendedor_sem_pasta_no_destino_e_erro_so_dele_e_a_pasta_nao_e_criada():
+    g = _com_vendedor("n4_sem_pasta")
+    CFG["publicacao"]["liberada"] = True
+    assert [i["situacao"].split(":")[0] for i in publicar.executar(g, [], "plano")["itens"]] == ["erro", "novo", "novo"]     # o plano já acusa
+    r = publicar.executar(g, [], "publicar")
+    assert [i["situacao"].split(":")[0] for i in r["itens"]] == ["erro", "publicado", "publicado"] and len(r["erros"]) == 1
+    assert not (TMP / "n4_sem_pasta" / "real" / "101 - FULANO").exists()
+
+
+def test_d70_vendedor_com_pasta_no_destino_publica_e_o_ensaio_olha_o_destino_real():
+    g = _com_vendedor("n4_com_pasta")
+    r = publicar.executar(g, [], "ensaio")                                    # pasta ainda não existe no destino real: o ensaio acusa
+    assert len(r["erros"]) == 1 and "101 - FULANO/Painel_Rota.html" not in _arquivos(TMP / "n4_com_pasta" / "ensaio")
+    (TMP / "n4_com_pasta" / "real" / "101 - FULANO").mkdir(parents=True)
+    r = publicar.executar(g, [], "ensaio")
+    assert not r["erros"] and "101 - FULANO/Painel_Rota.html" in _arquivos(TMP / "n4_com_pasta" / "ensaio")
+    CFG["publicacao"]["liberada"] = True
+    r = publicar.executar(g, [], "publicar")
+    assert not r["erros"] and "101 - FULANO/Painel_Rota.html" in _arquivos(TMP / "n4_com_pasta" / "real")
+
+
+def test_d70_pasta_com_painel_fora_do_plano_vira_aviso_e_nao_e_apagada():
+    g = _cenario("orfao")
+    velho = TMP / "orfao" / "real" / "999 - SAIU DA ROTA" / "Painel_Rota.html"
+    velho.parent.mkdir(parents=True)
+    velho.write_text("antigo", encoding="utf-8")
+    assert publicar._orfaos(publicar.plano(g, "publicar")) == ["999 - SAIU DA ROTA"]
+    CFG["publicacao"]["liberada"] = True
+    assert not publicar.executar(g, [], "publicar")["erros"] and velho.read_text(encoding="utf-8") == "antigo"
+
+
 if __name__ == "__main__":
     original = dict(CFG["publicacao"])
     testes = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]

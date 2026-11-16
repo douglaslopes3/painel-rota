@@ -23,10 +23,12 @@ O que está marcado **A PREENCHER** depende de informação que só o Douglas te
    ```
 
 4. **Ler o fim do log.** O esperado é `SUCESSO — N aviso(s)`. Conferir a linha `MES CORRENTE AAAA-MM ATE dd/mm/aaaa` (a data tem de ser
-   a da extração) e a linha `9 paineis: zero vazamento…`. Avisos **normais**, que não impedem publicar (D-48): `sell-in … RECEITA diferente
+   a da extração) e a linha `31 paineis: zero vazamento…` (9 de head, gerentes e supervisores + 1 por vendedor com loja na rota do mês, D-70; o número
+   acompanha a quantidade de vendedores da rota). Avisos **normais**, que não impedem publicar (D-48): `sell-in … RECEITA diferente
    … exports em momentos diferentes` (os 3 exports não saem no mesmo segundo), `vendedor(es) do BI fora do de-para ['145']` (P-17),
-   `12 cliente(s) da rota com outro N4 na base comum` (D-49; ficam com quem visita) e `vendedor(es) com NOME diferente entre a rota e a
-   base comum` (118, 119 e 136; código igual). A carteira sem o filtro "Ano mês" não gera mais aviso (D-63).
+   `N cliente(s) da rota com outro N4 na base comum` (D-49; ficam com quem visita; 18 em 10/11) e `vendedor(es) com NOME diferente entre a rota e a
+   base comum` (118, 119 e 136; código igual) e `vendedor 107 mantido sob o supervisor declarado 2120` (D-68; enquanto a Hierarquia
+   tiver cliente da Iracema sob outro supervisor). A carteira sem o filtro "Ano mês" não gera mais aviso (D-63).
    Qualquer outro aviso: ler antes de publicar.
 5. **Ensaiar e publicar.** O passo 3 só gera os painéis na pasta local: **nada chega ao time sem os dois comandos abaixo**.
 
@@ -35,15 +37,16 @@ O que está marcado **A PREENCHER** depende de informação que só o Douglas te
    python run_rota.py --publicar
    ```
 
-   O ensaio copia para uma pasta local (conferir `ENSAIO: 10 copiado(s) … 0 erro(s)`); o `--publicar` copia para `Painéis Comerciais`
-   (conferir `PUBLICAR: 10 copiado(s) … 0 erro(s)`): as 9 pastas dos usuários + a versão full do head em `Dashboard - Full` (D-65; linha
+   O ensaio copia para uma pasta local (conferir `ENSAIO: 32 copiado(s) … 0 erro(s)`); o `--publicar` copia para `Painéis Comerciais`
+   (conferir `PUBLICAR: 32 copiado(s) … 0 erro(s)`; copiado + sem mudança = 32): as 9 pastas de head, gerentes e supervisores, as 22 dos
+   vendedores (D-70) + a versão full do head em `Dashboard - Full` (D-65; linha
    `… 20 - ADEMIR -> Dashboard - Full`). Painel que não mudou aparece como `sem mudanca` e não é recopiado.
 
 ## Os três modos da publicação
 
 | Comando | O que faz | Toca em `Painéis Comerciais`? |
 |---|---|---|
-| `python run_rota.py` | gera os 9 painéis em pasta local e LISTA o plano de publicação | não |
+| `python run_rota.py` | gera os 31 painéis (9 + 22 vendedores) em pasta local e LISTA o plano de publicação | não |
 | `python run_rota.py --ensaio` | além disso, copia para `%LOCALAPPDATA%\Dori\ROTA\ensaio_publicacao\Gerencial` | não |
 | `python run_rota.py --publicar` | copia para `Painéis Comerciais\Gerencial\<usuário>\Painel_Rota.html` e o painel do head (N1) também para `Painéis Comerciais\Gerencial\Dashboard - Full\Painel_Rota.html` (D-65) | **sim**, e só se `publicacao.liberada: true` |
 
@@ -91,6 +94,10 @@ No painel, o seletor "Mês" mostra o mês em andamento e os últimos 12 meses fe
 |---|---|
 | Login do vendedor | editar `bases/Estrutura/DePara_Estrutura_Rota.xlsx` (1 linha por posição N4). Problema no de-para ABORTA (D-39) |
 | Vendedor, supervisor, gerente (hierarquia) | vem da `Hierarquia_AAAAMMDD.xlsx` mais recente em `../../bases compartilhadas/` (D-49), comum ao DN e ao Gerencial: soltar o arquivo novo lá e rodar |
+| A Hierarquia põe clientes de um vendedor sob dois supervisores (cadeia ambígua, ABORTA) | decidir com quem ele fica e declarar em `fontes.hierarquia.supervisor_do_vendedor` (`"<vendedor>": "<N3>"`, D-68); tirar a linha quando a base voltar a ter uma cadeia só |
+| Vendedor novo na rota: `erro: pasta do usuario inexistente no destino` (D-70) | o script não cria pasta de vendedor. Criar `Painéis Comerciais\Gerencial\<código - nome>` (o rótulo que aparece no erro), compartilhar com ele e rodar de novo; os outros painéis são publicados mesmo com esse erro |
+| Aviso `pasta(s) do destino com Painel_Rota.html sem visao nesta execucao` (D-70) | vendedor ou supervisor saiu da rota e o painel antigo ficou parado na pasta. O script não apaga: decidir se o arquivo sai da pasta |
+| Voltar aos 9 painéis (sem os dos vendedores) | tirar `N4` de `painel.niveis_gerados` no config |
 | Uma posição ficou vaga | nome `[VAGO]` no de-para e na rota, e o código N4 em `fontes.estrutura.posicoes_sem_login_aceitas` (a 121 foi preenchida em 22/09, D-43) |
 | **Os pesos das semanas do sell-in** (S1 30 · S2 30 · S3 20 · S4 20, a confirmar com o time) | editar `metas_sellin.pesos` no config (somam 100), rodar `python run_rota.py`; o rodapé do painel mostra os pesos em uso. Mês com pesos próprios: `metas_sellin.pesos_por_mes`. Faixas das semanas: `calendario.semanas_do_mes` |
 | Voltar a semana para "segunda até o dia" (D-02) | `calendario.semana: segunda` — o sell-in fica sem meta semanal |

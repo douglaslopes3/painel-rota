@@ -186,13 +186,14 @@ def montar(depara: pd.DataFrame, base: pd.DataFrame, rota: pd.DataFrame) -> tupl
 
 
 def visoes(hier: pd.DataFrame) -> pd.DataFrame:
-    """Um painel por pessoa de N1, N2 e N3: nível, código, rótulo e os
-    supervisores (N3) que compõem o recorte."""
+    """Um painel por pessoa de N1 a N4: nível, código, rótulo e os supervisores (N3) que compõem o recorte.
+    D-70: a visão do vendedor (N4) leva também `N4_CODS` = o próprio código; nos outros níveis a lista fica vazia
+    (= todos os vendedores dos supervisores do recorte)."""
     linhas = []
-    for n in ("N1", "N2", "N3"):
+    for n in ("N1", "N2", "N3", "N4"):
         for cod, g in hier.groupby(f"{n}_COD", sort=True):
             linhas.append({"NIVEL": n, "COD": cod, "ROTULO": g[f"{n}_ROTULO"].iloc[0], "NOME": g[f"{n}_NOME"].iloc[0],
-                           "N3_CODS": sorted(g["N3_COD"].unique()), "POSICOES": len(g)})
+                           "N3_CODS": sorted(g["N3_COD"].unique()), "N4_CODS": [cod] if n == "N4" else [], "POSICOES": len(g)})
     return pd.DataFrame(linhas)
 
 

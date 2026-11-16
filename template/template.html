@@ -205,7 +205,7 @@ input.busca{min-width:320px;border:2px solid var(--dori-roxo);font-weight:400}
     <span class="fg"><span class="lab0">Mês</span><select id="selMes" aria-label="Mês"></select></span>
     <span class="fg"><span class="lab0">Dia de rota</span><select id="selDia" aria-label="Dia de rota"></select></span>
     <span class="fg" id="supBox" style="display:none"><span class="lab0">Supervisor</span><span id="supPills" style="display:flex;gap:7px;flex-wrap:wrap"></span></span>
-    <span class="fg"><span class="lab0">Vendedor</span><select id="selVendTop" aria-label="Vendedor"></select></span>
+    <span class="fg" id="vendBox"><span class="lab0">Vendedor</span><select id="selVendTop" aria-label="Vendedor"></select></span>
   </div>
 
   <div class="tabs"><div class="tab on" data-tab="dia">Roteiro</div><div class="tab" data-tab="equipe">Equipe no mês</div><div class="tab" data-tab="lojas">Lojas do roteiro</div>
@@ -295,6 +295,8 @@ function cls(p){if(p===null||p===undefined)return '';var f=D.meta.faixas;return 
 function heroCls(p){var c=cls(p);return c==='pos'?'grn':(c==='amber'?'amb':(c==='neg'?'red':''));}
 
 /* ---------- somas (a única "conta" do navegador: somar vendedores) ---------- */
+/* D-70: painel do proprio vendedor (N4): um vendedor so. Somem o seletor de vendedor e o grafico comparativo; o resto e a mesma tela */
+function solo(){return D.meta.nivel==='N4';}
 function vendDoSup(){var o=[];D.vend.forEach(function(v,i){if(SUP<0||v.sup===SUP)o.push(i);});return o;}
 function vendDaVisao(){return VEND>=0?[VEND]:vendDoSup();}
 function renderVendSel(){var sel=document.getElementById('selVendTop'),vs=vendDoSup();
@@ -349,7 +351,8 @@ function renderTop(){var m=D.meta;
   selo.innerHTML=m.fechado?ICO.cadeado+'<div><b>Mês fechado · '+esc(m.mes)+'</b>: números congelados no último dia do mês (dados até '+esc(m.dados_ate.split('-').reverse().join('/'))+', bases de '+esc(m.atualizado_em)+'). Escolha outro mês no seletor para ver o mês em andamento.</div>':'';
   if(temSi()){document.getElementById('pSi').style.display='';document.getElementById('hSi').textContent=m.sellin.ate;}
   var sem=D.vend.filter(function(v){return !v.app;});
-  document.getElementById('semApp').innerHTML=sem.length?'<div class="banner">'+ICO.alerta+'<div><b>'+sem.length+' de '+D.vend.length+
+  document.getElementById('vendBox').style.display=solo()?'none':'';
+  document.getElementById('semApp').innerHTML=sem.length&&solo()?'<div class="banner">'+ICO.alerta+'<div><b>Nenhum check-in seu no mês.</b> As visitas aparecem zeradas porque o check-in não está sendo feito no aplicativo, não necessariamente por falta de atendimento.</div></div>':sem.length?'<div class="banner">'+ICO.alerta+'<div><b>'+sem.length+' de '+D.vend.length+
     (D.vend.length===1?' vendedor':' vendedores')+' sem nenhum check-in no mês:</b> '+sem.map(function(v){return esc(v.nome);}).join(', ')+
     '. '+(sem.length===1?'As visitas dele aparecem zeradas':'As visitas deles aparecem zeradas')+' porque o check-in não está sendo feito no aplicativo, não necessariamente por falta de atendimento.</div></div>':'';
   document.getElementById('selDia').innerHTML=D.dias.map(function(d,i){var n=D.lojas.filter(function(l){return l[4]===i;}).length;
@@ -407,7 +410,8 @@ function grafico(titulo,sub,series,rows){var mx=1;rows.forEach(function(r){serie
       series.map(function(s){var v=s.f(r)||0,h=Math.max(v?2:0,100*v/mx);return '<div class="gbar '+s.c+'" style="height:'+h+'%"><span class="gv">'+s.fmt(v)+'</span></div>';}).join('')+
       '</div><div class="glab">'+esc(curto(r.nome))+'</div></div>';}).join('')+'</div></div>';}
 function renderCharts(){var rows=linhas(ESC).sort(function(a,b){return b.ROTEIRO-a.ROTEIRO;}),d=D.dias[DAY],el=document.getElementById('charts');
-  if(!rows.length){el.innerHTML='';return;}
+  el.style.display=solo()?'none':'';
+  if(!rows.length||solo()){el.innerHTML='';return;}
   var per=ESC==='dia'?'somente '+d.lab:(ESC==='sem'||ESC==='fx'?faixaLab()+' · de '+faixaIni()+' até '+labFim(d):'de 01/'+d.d.slice(5,7)+' até '+labFim(d));
   var k=function(v){return v>=1e6?(v/1e6).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mi':(v>=1e3?Math.round(v/1e3)+' mil':n0(v));};
   var h=grafico('Execução do roteiro','lojas · '+per,[{l:'Roteiro',c:'c1',f:function(r){return r.ROTEIRO;},fmt:n0},{l:'Visitadas na semana planejada',c:'c2',f:function(r){return r.VISITADAS_NA_SEMANA;},fmt:n0},
@@ -596,7 +600,7 @@ function contexto(modo){var d=D.dias[DAY],m=D.meta,c=[['Painel',m.visao],['Mês'
   if(modo==='pop')c.push(['Detalhe',DETX.nome+' · '+DETX.sub],['Período',DETX.per]);
   else if(modo!=='lojas')c.push(['Período',document.getElementById('tipPer').textContent]);
   else c.push(['Situação até','o dia selecionado (rota vencida = data da rota até '+d.lab+')']);
-  c.push(['Supervisor',SUP<0?'Todos':D.sups[SUP].nome],['Vendedor',VEND<0?'Todos':D.vend[VEND].nome]);
+  c.push(['Supervisor',SUP<0?'Todos':D.sups[SUP].nome],['Vendedor',VEND<0?(solo()?D.vend[0].nome:'Todos'):D.vend[VEND].nome]);
   if(modo==='dia'&&ESC==='dia'){c.push(['Lojas do dia',pillOn('[data-f]:not([data-f=exp])')]);if(document.getElementById('canalBox').style.display!=='none')c.push(['Canal',pillOn('[data-ca]')]);
     var q=document.getElementById('q').value.trim();if(q)c.push(['Busca',q]);}
   if(modo==='equipe'){var cc=COLS.find(function(x){return x.k===SORT.k;});

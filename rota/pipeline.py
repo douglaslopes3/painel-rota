@@ -349,9 +349,16 @@ def _painel(m: dict, calc: dict, hier, si=None, bases_mes: dict | None = None) -
     gerados, totais, falhas, nomes = {}, {mes: {} for mes in meses}, [], set()
     for v in visoes:
         nome = f"Painel_Rota_{v['NIVEL']}_{render.slug(v['ROTULO'])}.html"
+        meses_v = meses
+        if v["NIVEL"] == "N4":                     # D-70: o vendedor só tem os meses em que tem loja na rota; sem loja no mês corrente, sem painel
+            meses_v = [mes for mes in meses if painel.tem_lojas(P[mes], v)]
+            if calc["_mes"] not in meses_v:
+                if meses_v:
+                    L.log(f"N4 {v['ROTULO']}: sem loja na rota de {calc['_mes']} (tem em {meses_v}) — painel nao gerado", "aviso")
+                continue
         try:
             partes = []
-            for mes in meses:
+            for mes in meses_v:
                 Jm = painel.montar(P[mes], dv, v, bases_mes.get(mes, "—"), fechado=calc["_meses"][mes]["fechado"])
                 painel.validar(Jm, P[mes], dv, v)
                 totais[mes][v["ROTULO"]] = painel.totais(Jm)
@@ -364,14 +371,15 @@ def _painel(m: dict, calc: dict, hier, si=None, bases_mes: dict | None = None) -
             continue
         nomes.add(nome)
         tc = totais[calc["_mes"]][v["ROTULO"]]
-        gerados[v["ROTULO"]] = {"arquivo": str(arq), "nivel": v["NIVEL"], "kb": round(arq.stat().st_size / 1024, 1), "meses": meses, **tc}
-        L.log(f"{v['NIVEL']} {v['ROTULO']:<46} {len(partes[-1]['vend']):>2} vendedores {len(partes[-1]['lojas']):>5,} lojas | {len(meses)} mes(es) -> {arq.name} ({arq.stat().st_size / 1024:,.0f} KB)", "ok")
+        gerados[v["ROTULO"]] = {"arquivo": str(arq), "nivel": v["NIVEL"], "kb": round(arq.stat().st_size / 1024, 1), "meses": meses_v, **tc}
+        L.log(f"{v['NIVEL']} {v['ROTULO']:<46} {len(partes[-1]['vend']):>2} vendedores {len(partes[-1]['lojas']):>5,} lojas | {len(meses_v)} mes(es) -> {arq.name} ({arq.stat().st_size / 1024:,.0f} KB)", "ok")
     for mes in meses:
         for e in painel.conferir_niveis(totais[mes], visoes):
             falhas.append(f"{mes}: {e}")
             L.log(f"soma entre niveis ({mes}) — {e}", "erro")
     if not falhas and len(niveis) > 1:
-        L.log(f"{len(gerados)} paineis: zero vazamento, cards = lista de lojas em todos os dias, supervisores somam o gerente e gerentes somam o head, em {len(meses)} mes(es)", "ok")
+        L.log(f"{len(gerados)} paineis: zero vazamento, cards = lista de lojas em todos os dias, "
+              f"{'vendedores somam o supervisor, ' if 'N4' in niveis else ''}supervisores somam o gerente e gerentes somam o head, em {len(meses)} mes(es)", "ok")
     for velho in render.PASTA_PAINEL.glob("Painel_Rota_*.html"):          # painel de visao que deixou de existir (ou falhou) nao fica para tras
         if velho.name not in nomes:
             velho.unlink()
@@ -401,7 +409,7 @@ def executar(forcar: bool = False, modo_publicacao: str = "plano") -> int:
             parquet.salvar(df.assign(EXECUCAO_ID=L.EXECUCAO_ID), nome)
     if hier is not None:
         vis = estrutura.visoes(hier)
-        parquet.salvar(vis.assign(N3_CODS=vis["N3_CODS"].map(";".join), EXECUCAO_ID=L.EXECUCAO_ID), "DIM_VISAO")
+        parquet.salvar(vis.assign(N3_CODS=vis["N3_CODS"].map(";".join), N4_CODS=vis["N4_CODS"].map(";".join), EXECUCAO_ID=L.EXECUCAO_ID), "DIM_VISAO")
     info["qualidade"] = qualidade.gerar(m, calc["LOJA_MES"], L.contagens(), info["problemas_depara"], cruz_sellin)
     info["dados_ate"] = str(calc["_ate"].date())
     info["mes_corrente"] = calc["_mes"]

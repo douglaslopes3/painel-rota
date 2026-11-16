@@ -18,7 +18,7 @@ DIM_CALENDARIO ─┐                        ┌─ DIM_VENDEDOR (posição N4: 
 | FATO_PEDIDO | pedido (canal inteiro) | 2.468 | PEDIDO | pedidos |
 | DIM_CLIENTE | cliente das três bases | 4.591 | COD_CLIENTE | nome mais recente de pedidos/check-ins; cidade da rota |
 | DIM_VENDEDOR | posição N4 da hierarquia | 22 | N4_COD | de-para + `USA_APP`, `CLIENTES` |
-| DIM_VISAO | painel a gerar | 9 | NIVEL + COD | derivada de N1, N2, N3 (D-21) |
+| DIM_VISAO | painel a gerar | 31 | NIVEL + COD | derivada de N1, N2, N3 (D-21) e N4 (D-70; `N4_CODS` = o vendedor) |
 | DIM_CALENDARIO | dia dos meses com rota | 30 | DATA | gerada; `feriados` do config |
 | LOJA_MES | loja na rota do mês, já com visita e pedido do DIA DA ROTA e do mês | 2.973 | ANO_MES + COD_CLIENTE | fatos |
 | DIARIO_VENDEDOR | dia de rota × vendedor | 440 | DATA + COD_VENDEDOR | LOJA_MES + jornada |

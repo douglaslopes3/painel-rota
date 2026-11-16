@@ -534,8 +534,43 @@ def test_mes_fechado_e_corrente_no_mesmo_painel_com_nome_da_epoca():
         raise AssertionError("juntar aceitou um painel sem mes corrente")
 
 
+V_101 = {"NIVEL": "N4", "COD": "101", "ROTULO": "101 - V - FULANO", "NOME": "FULANO", "N3_CODS": ["2110"], "N4_CODS": ["101"]}
+V_999 = {"NIVEL": "N4", "COD": "999", "ROTULO": "999 - V - ANTIGO", "NOME": "ANTIGO", "N3_CODS": ["2110"], "N4_CODS": ["999"]}
+V_136 = {"NIVEL": "N4", "COD": "136", "ROTULO": "136 - V - HIBRIDO", "NOME": "HIBRIDO", "N3_CODS": ["2310"], "N4_CODS": ["136"]}
+
+
+def test_d70_painel_do_vendedor_so_leva_as_lojas_dele_e_soma_o_supervisor():
+    """D-70: visão N4. Em setembro o supervisor 2110 tinha o 101 (lojas 1 e 2) e a 999 (loja 7); em outubro só o 101."""
+    m2, L2, _, _, _ = _cenario_dois_meses()
+    dv2 = m2["DIM_VENDEDOR"]
+    P_set, P_out = painel.preparar(m2, L2, T("2026-09-30")), painel.preparar(m2, L2, T("2026-10-07"))
+    j101 = painel.montar(P_set, dv2, V_101, "x", fechado=True)
+    painel.validar(j101, P_set, dv2, V_101)
+    assert {l[0] for l in j101["lojas"]} == {"1", "2"} and [x["cod"] for x in j101["vend"]] == ["101"] and j101["meta"]["nivel"] == "N4"
+    j999 = painel.montar(P_set, dv2, V_999, "x", fechado=True)
+    painel.validar(j999, P_set, dv2, V_999)
+    assert {l[0] for l in j999["lojas"]} == {"7"} and j999["vend"][0]["nome"] == "Antigo Da Epoca"          # nome da época (D-45)
+    try:                                                                                 # painel do supervisor entregue como se fosse do vendedor
+        painel.validar(painel.montar(P_set, dv2, V_SUP, "x", fechado=True), P_set, dv2, V_101)
+    except painel.PainelInvalido as e:
+        assert "VAZAMENTO" in str(e)
+    else:
+        raise AssertionError("o painel com lojas de outro vendedor passou na validacao")
+    # vendedor sem loja no mês não tem bloco do mês (a 999 em outubro; o 136 em setembro)
+    assert painel.tem_lojas(P_set, V_999) and not painel.tem_lojas(P_out, V_999) and not painel.tem_lojas(P_set, V_136)
+    todas = [V_SUP, V_TEL, V_HEAD, V_101, V_999, V_136]
+    for P, fechado in ((P_set, True), (P_out, False)):
+        tot = {v["ROTULO"]: painel.totais(painel.montar(P, dv2, v, "x", fechado=fechado))
+               for v in todas if v["NIVEL"] != "N4" or painel.tem_lojas(P, v)}
+        assert painel.conferir_niveis(tot, todas) == []                                  # Σ vendedores = supervisor, Σ supervisores = head
+    tot = {v["ROTULO"]: painel.totais(painel.montar(P_set, dv2, v, "x", fechado=True)) for v in (V_SUP, V_TEL, V_HEAD, V_101)}
+    erros = painel.conferir_niveis(tot, todas)                                           # falta o painel da 999, que tinha loja em setembro
+    assert any("soma dos vendedores" in e and "2110" in e for e in erros)
+    assert painel.conferir_niveis(tot, [V_SUP, V_TEL, V_HEAD]) == []                     # sem N4 entre as visões, nada muda (os 9 de antes)
+
+
 if __name__ == "__main__":
-    testes = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    testes =[(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     falhas = 0
     for nome, fn in testes:
         try:

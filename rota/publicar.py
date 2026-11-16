@@ -84,8 +84,26 @@ def plano(gerados: dict, modo: str) -> list[dict]:
     """`gerados`: rótulo da visão -> {"arquivo": caminho do HTML local, "nivel": N1|N2|N3, …}. Uma linha por visão (pasta do
     usuário) e uma por cópia extra (D-65), sem gravar nada."""
     raiz, nome = base(modo), CFG["painel"]["arquivo"]
-    out = [_item(rotulo, Path(g["arquivo"]), raiz / pasta_usuario(rotulo) / nome) for rotulo, g in sorted(gerados.items())]
+    # D-70: nível que NÃO cria pasta (hoje o N4). A pasta do vendedor tem de existir no destino REAL (é lá que está o
+    # compartilhamento); sem ela, erro só daquele painel, em qualquer modo — o plano e o ensaio já acusam.
+    sem_criar, real = set(CFG["publicacao"].get("niveis_sem_criar_pasta") or []), base("publicar")
+    out = []
+    for rotulo, g in sorted(gerados.items()):
+        it = _item(rotulo, Path(g["arquivo"]), raiz / pasta_usuario(rotulo) / nome)
+        if g.get("nivel") in sem_criar and not (real / pasta_usuario(rotulo)).is_dir():
+            it["situacao"] = f"erro: pasta do usuario inexistente no destino ({real / pasta_usuario(rotulo)}); o nivel {g['nivel']} nao cria pasta (D-70)"
+        out.append(it)
     return out + _extras(gerados, raiz, nome)
+
+
+def _orfaos(itens: list[dict]) -> list[str]:
+    """D-70: pastas do destino REAL que têm o arquivo do painel e não estão no plano desta execução (vendedor que saiu da rota,
+    rótulo que mudou). Nada é apagado (D-39): só aviso, para o painel parado não passar despercebido."""
+    real, nome = base("publicar"), CFG["painel"]["arquivo"]
+    if not real.is_dir():
+        return []
+    previstas = {Path(i["destino"]).parent.name for i in itens}
+    return sorted(d.name for d in real.iterdir() if d.is_dir() and d.name not in previstas and (d / nome).is_file())
 
 
 def _copiar(item: dict) -> str:
@@ -132,7 +150,7 @@ def executar(gerados: dict, falhas: list[str], modo: str = "plano") -> dict:
 
     res["itens"] = plano(gerados, modo)
     for it in res["itens"]:
-        if it["situacao"].startswith("erro"):                       # cópia extra sem visão única (D-65): nada a copiar
+        if it["situacao"].startswith("erro"):                       # cópia extra sem visão única (D-65) ou N4 sem pasta (D-70): nada a copiar
             res["erros"].append(f"{it['rotulo']}: {it['situacao']}")
         elif modo != "plano":
             it["situacao"] = _copiar(it)
@@ -140,6 +158,9 @@ def executar(gerados: dict, falhas: list[str], modo: str = "plano") -> dict:
                 res["erros"].append(f"{it['rotulo']}: {it['situacao']}")
         nivel = "erro" if it["situacao"].startswith("erro") else ("aviso" if not it["pasta_existe"] else "ok")
         L.log(f"{it['situacao']:<12} {it['rotulo']:<46} -> {it['destino']}" + ("" if it["pasta_existe"] else "   (a pasta NAO existia)"), nivel)
+    orfaos = _orfaos(res["itens"])
+    if orfaos:
+        L.log(f"{len(orfaos)} pasta(s) do destino com {CFG['painel']['arquivo']} sem visao nesta execucao (painel PARADO, nada foi apagado): {orfaos}", "aviso")
     if modo == "plano":
         L.log(f"PLANO de publicacao: {len(res['itens'])} arquivo(s) listados, NADA copiado. Use --ensaio para testar a copia em pasta local; "
               "--publicar so funciona com `publicacao.liberada: true` (D-28).")
