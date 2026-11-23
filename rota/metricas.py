@@ -161,7 +161,9 @@ def diario_vendedor(L: pd.DataFrame, fv: pd.DataFrame, fp: pd.DataFrame) -> pd.D
     return out.merge(jornada_dia(fv), on=["DATA", "COD_VENDEDOR"], how="left")
 
 
-SELLIN_COLS = ["LOJAS_SI", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI", "LOJAS_FATURADAS_SI", "LY_SI"]
+SELLIN_COLS = ["LOJAS_SI", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI", "LOJAS_FATURADAS_SI", "LY_SI",
+               "POSITIVADAS_SI", "LOJAS_LY_SI", "META_POSITIVACAO_SI",                                   # D-71: positivação da base ativa
+               "FATURADO_FOTO_SI", "LOJAS_FATURADAS_FOTO_SI"]                                            # D-71: faturado da foto da carteira
 
 
 def sellin(L: pd.DataFrame, si: dict | None, dias, meta_pct: float, com_carteira: bool, por: str = "COD_VENDEDOR") -> pd.DataFrame:
@@ -186,9 +188,29 @@ def sellin(L: pd.DataFrame, si: dict | None, dias, meta_pct: float, com_carteira
     out = out.join(si["carteira"][["COD_CLIENTE", "CARTEIRA"]].merge(donos, on="COD_CLIENTE").groupby(por)["CARTEIRA"].sum().rename("CARTEIRA_SI") if com_carteira
                    else pd.Series(dtype=float, name="CARTEIRA_SI"))
     out = out.join((por_loja > 0).groupby(level=0).sum().rename("LOJAS_FATURADAS_SI"))
+    # D-71 · com a carteira (só no Mês): a carteira é a FOTO do export, então o faturado que vai com ela é o do mês INTEIRO até o
+    # export (FATURADO_FOTO_SI), não só até o dia de rota — senão o pedido faturado entre o último dia de rota e o export some
+    # das duas. Positivada = faturado > 0 OU carteira > 0 nessa foto; sem a carteira, faturado > 0 no período.
+    pos = set(por_loja[por_loja > 0].index.get_level_values("COD_CLIENTE"))
+    if com_carteira:
+        foto = si["faturado"][["COD_CLIENTE", "RECEITA"]].merge(donos, on="COD_CLIENTE")
+        foto_loja = foto.groupby("COD_CLIENTE")["RECEITA"].sum()
+        out = out.join(foto.groupby(por)["RECEITA"].sum().rename("FATURADO_FOTO_SI"))
+        fat_foto = set(foto_loja[foto_loja > 0].index)
+        out = out.join(donos[donos["COD_CLIENTE"].isin(fat_foto)].groupby(por).size().rename("LOJAS_FATURADAS_FOTO_SI"))
+        c = si["carteira"].groupby("COD_CLIENTE")["CARTEIRA"].sum()
+        pos = fat_foto | set(c[c > 0].index)
+    else:
+        out["FATURADO_FOTO_SI"], out["LOJAS_FATURADAS_FOTO_SI"] = 0.0, 0
+    out = out.join(donos[donos["COD_CLIENTE"].isin(pos)].groupby(por).size().rename("POSITIVADAS_SI"))
     if "RECEITA_LY" in si["cliente"]:
         ly = si["cliente"][["COD_CLIENTE", "RECEITA_LY"]].merge(donos, on="COD_CLIENTE")
         out = out.join(ly.groupby(por)["RECEITA_LY"].sum().rename("LY_SI"))
+        # D-71 · base do ano anterior = lojas da rota com faturado (LY, mês inteiro) > 0; meta = × (1 + crescimento)
+        ly_loja = ly.groupby([por, "COD_CLIENTE"])["RECEITA_LY"].sum()
+        out = out.join((ly_loja > 0).groupby(level=0).sum().rename("LOJAS_LY_SI"))
     else:
-        out["LY_SI"] = 0.0
-    return out.fillna(0.0)[SELLIN_COLS].rename_axis(por).reset_index()
+        out["LY_SI"], out["LOJAS_LY_SI"] = 0.0, 0
+    out = out.fillna(0.0)
+    out["META_POSITIVACAO_SI"] = out["LOJAS_LY_SI"] * (1 + float(CFG["painel"]["positivacao"]["crescimento_pct"]) / 100)
+    return out[SELLIN_COLS].rename_axis(por).reset_index()

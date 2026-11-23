@@ -20,11 +20,12 @@ from . import metricas
 from .transform import calendario
 from .utils.config import CFG
 
+# D-71: COM_PEDIDO, VISITA_E_PEDIDO, SEM_CONTATO e TEL_* agora contam o pedido do BI (faturado + carteira pela Data Pedido)
 COLS = ["ROTEIRO", "VISITADAS_NA_SEMANA", "FORA_DA_SEMANA", "COM_PEDIDO", "VISITA_E_PEDIDO", "SEM_CONTATO",     # D-54: visita na semana planejada
         "FORA_ANTES_DA_SEMANA", "FORA_DEPOIS_DA_SEMANA",                                                             # D-67: antecipada x atrasada
         "VALOR_PEDIDOS", "TEL_ROTEIRO", "TEL_COM_PEDIDO", "TEL_VALOR_PEDIDOS", "VISITAS_COM_PAR", "MINUTOS_SOMA",      # D-35: valor no painel; quantidade fora
         *metricas.SELLIN_COLS]                                                                                        # D-44: sell-in do BI, lojas da rota
-_DECIMAIS = {"VALOR_PEDIDOS", "TEL_VALOR_PEDIDOS", "MINUTOS_SOMA", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI", "LY_SI"}
+_DECIMAIS = {"VALOR_PEDIDOS", "TEL_VALOR_PEDIDOS", "MINUTOS_SOMA", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI", "LY_SI", "META_POSITIVACAO_SI", "FATURADO_FOTO_SI"}
 _SOMAVEIS = [c for c in COLS if c not in _DECIMAIS]
 _MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
 
@@ -95,7 +96,7 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
            for c, g in fv[fv["NA_ROTA"] & fv["CONTA_COMO_VISITA"]].groupby("COD_CLIENTE")}
     ped = fp[fp["NA_ROTA"] & fp["VALIDO"]].groupby(["COD_CLIENTE", "DATA_EMISSAO"]).agg(V=("VALOR", "sum"), N=("PEDIDO", "size")).reset_index()
     ped = {c: [[int(r.DATA_EMISSAO.day), round(float(r.V), 2), int(r.N)] for r in g.itertuples()] for c, g in ped.groupby("COD_CLIENTE")}
-    fat, si_meta, orc, ly = {}, None, {}, {}
+    fat, si_meta, orc, ly, carteira = {}, None, {}, {}, {}
     if si is not None:
         # D-59: meta do mes (orcado) e LY (mes inteiro) por loja, com a MESMA origem do metricas.sellin (D-52, D-56), so lojas da rota
         na_rota = set(L["COD_CLIENTE"])
@@ -105,6 +106,9 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
         if "RECEITA_LY" in si["cliente"]:
             y = si["cliente"][si["cliente"]["COD_CLIENTE"].isin(na_rota)].groupby("COD_CLIENTE")["RECEITA_LY"].sum()
             ly = {c: round(float(v), 2) for c, v in y.items() if pd.notna(v) and v}
+        # D-71: carteira da loja (a foto do export, só no mês vigente) para a aba Lojas do roteiro
+        c = si["carteira"][si["carteira"]["COD_CLIENTE"].isin(na_rota)].groupby("COD_CLIENTE")["CARTEIRA"].sum()
+        carteira = {k: round(float(v), 2) for k, v in c.items() if pd.notna(v) and v}
         f = si["faturado"]
         f = f[(f["DATA_FATURAMENTO"].dt.strftime("%Y-%m") == mes) & f["COD_CLIENTE"].isin(set(L["COD_CLIENTE"]))]
         f = f.groupby(["COD_CLIENTE", "DATA_FATURAMENTO"])["RECEITA"].sum().reset_index()
@@ -114,9 +118,9 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
         si_meta = {"ate": "sem faturamento no mês" if pd.isna(ult) else f"{ult:%d/%m/%Y}", "pesos": pesos,
                    "carteira_ate": None if pd.isna(cart) else f"{cart:%d/%m/%Y}", "sem_carteira": "carteira" in si.get("_sem", []),   # mês sem foto: "—" na tela
                    "semanas": [str(x["nome"]) for x in calendario.faixas()] if pesos else [],
-                   "faixas": CFG["painel"]["faixas_meta_sellin"]}
+                   "faixas": CFG["painel"]["faixas_meta_sellin"], "crescimento_positivacao": float(CFG["painel"]["positivacao"]["crescimento_pct"])}
     return {"ate": ate, "mes": mes, "L": L, "dias_rota": dias_rota, "agg": agg, "jornada_dia": metricas.jornada_dia(fv), "vis": vis, "ped": ped,
-            "fat": fat, "orc": orc, "ly": ly, "sellin": si_meta, "pesos": pesos, "logins": set(fv["LOGIN"].dropna()),
+            "fat": fat, "orc": orc, "ly": ly, "cart": carteira, "sellin": si_meta, "pesos": pesos, "logins": set(fv["LOGIN"].dropna()),
             "nomes_rota": L.drop_duplicates("COD_VENDEDOR").set_index("COD_VENDEDOR")["EXECUTIVO"].to_dict(),
             "checkins_ate": fv["DATA"].max() if len(fv) else pd.NaT, "pedidos_ate": fp["DATA_EMISSAO"].max() if len(fp) else pd.NaT}
 
@@ -165,7 +169,7 @@ def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: 
         horarios.append(h)
     lj = [[r.COD_CLIENTE, None if pd.isna(r.NOME_CLIENTE) else r.NOME_CLIENTE.title(), ("" if pd.isna(r.CIDADE) else r.CIDADE).title(), i_vend[r.COD_VENDEDOR],
            i_dia[r.DATA_ROTA], int(bool(r.CONTROLA_VISITA)), P["vis"].get(r.COD_CLIENTE, []), P["ped"].get(r.COD_CLIENTE, []), P["fat"].get(r.COD_CLIENTE, []),
-           P.get("orc", {}).get(r.COD_CLIENTE, 0.0), P.get("ly", {}).get(r.COD_CLIENTE, 0.0)]
+           P.get("orc", {}).get(r.COD_CLIENTE, 0.0), P.get("ly", {}).get(r.COD_CLIENTE, 0.0), P.get("cart", {}).get(r.COD_CLIENTE, 0.0)]
           for r in L.sort_values(["DATA_ROTA", "COD_VENDEDOR", "NOME_CLIENTE"]).itertuples(index=False)]
 
     ci, pe = P["checkins_ate"], P["pedidos_ate"]
@@ -176,7 +180,7 @@ def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: 
                  "semanas": [str(f["nome"]) for f in calendario.faixas()] if calendario.com_faixas() else [],
                  "dados_ate": f"{ate:%Y-%m-%d}", "checkins_ate": None if pd.isna(ci) else f"{ci:%d/%m/%Y}", "pedidos_ate": None if pd.isna(pe) else f"{pe:%d/%m/%Y}",
                  "atualizado_em": atualizado_em, "criterio_pedido": CFG["regras"]["pedido"]["criterio"],
-                 "faixas": CFG["painel"]["faixas"], "rotulo_valor": CFG["painel"]["rotulo_valor"],
+                 "faixas": CFG["painel"]["faixas"],
                  "situacoes_excluidas": list(CFG["regras"]["pedido"]["situacoes_excluidas"]), "sellin": P["sellin"],
                  "dias_que_nao_contam": [{"sabado": "sábado", "terca": "terça"}.get(x, x) for x in (CFG["regras"]["visita"].get("dias_que_nao_contam") or [])]},
         "dias": [{"d": f"{r.DATA:%Y-%m-%d}", "dm": int(r.DATA.day), "df": int(_fim_do_periodo(r.DATA, P["dias_rota"], ate).day),  # df = corte do mês (D-66)
@@ -192,7 +196,7 @@ def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: 
         "vend": [{"cod": r.N4_COD, "nome": r.N4_NOME.title(), "sup": i_sup[r.N3_COD], "app": bool(r.USA_APP), "cart": int(r.CLIENTES)} for r in vend.itertuples(index=False)],
         "cols": COLS, "agg": agg, "horarios": horarios,
         "lojas_cols": ["cod", "nome", "cidade", "vend", "dia", "pres", "vis[dia_do_mes, min, n_checkins]", "ped[dia_do_mes, valor, n_pedidos]",
-                       "fat[dia_do_mes, receita_liquida]", "orcado_mes", "ly_mes_inteiro"], "lojas": lj,
+                       "fat[dia_do_mes, receita_liquida]", "orcado_mes", "ly_mes_inteiro", "carteira_hoje"], "lojas": lj,
     }
 
 
@@ -244,9 +248,12 @@ def validar(J: dict, P: dict, dv: pd.DataFrame, visao: dict) -> None:
             cards, lista = sum(v[C[c]] for v in J["agg"]["mes"][0]), sum(l[k] for l in J["lojas"])
             if abs(cards - lista) > 0.01 * len(J["lojas"]) + 0.05:
                 raise PainelInvalido(f"'{rot}': {nome} nos cards ({cards:,.2f}) diferente da lista de lojas ({lista:,.2f}).")
+        cards, lista = sum(v[C["CARTEIRA_SI"]] for v in J["agg"]["mes"][-1]), sum(l[11] for l in J["lojas"])   # D-71: carteira da aba Lojas = card
+        if abs(cards - lista) > 0.01 * len(J["lojas"]) + 0.05:
+            raise PainelInvalido(f"'{rot}': carteira nos cards ({cards:,.2f}) diferente da lista de lojas ({lista:,.2f}).")
 
 
-_META_COMUM = ("visao", "nome", "nivel", "criterio_pedido", "faixas", "rotulo_valor", "situacoes_excluidas", "dias_que_nao_contam",
+_META_COMUM = ("visao", "nome", "nivel", "criterio_pedido", "faixas", "situacoes_excluidas", "dias_que_nao_contam",
                "periodo_inicial", "meses_fechados", "semanas")
 
 

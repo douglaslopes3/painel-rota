@@ -68,31 +68,8 @@ fontes:
     logins_ignorados:               # descartados na leitura, contados no log. Confirmado em 18/09/2026 (D-30)
       TESTERTM: "usuário de teste (1 check-in em 01/09/2026, no cliente 1012816)"
 
-  pedidos:                          # Mercanet · consulta de pedidos · 1 linha = 1 pedido · canal Atacado inteiro · acumulada do mês
-    pasta: bases/Pedidos
-    padroes_aceitos: ["*.csv"]
-    separador: ";"
-    encoding: cp1252
-    formato_data: "%d/%m/%Y"
-    colunas:
-      "Pedido": PEDIDO
-      "Código": COD_CLIENTE
-      "Cliente": NOME_CLIENTE
-      "Data de emissão": DATA_EMISSAO
-      "Data Estimada de Entrega": DATA_ENTREGA_ESTIMADA
-      "Data de faturamento": DATA_FATURAMENTO
-      "Situação": SITUACAO
-      "Valor total do pedido": VALOR_PEDIDO
-      "Quantidade solicitada": QTD_SOLICITADA          # unidade não declarada na origem (P-02)
-      "Valor total bruto": VALOR_BRUTO
-      "Valor desconto": VALOR_DESCONTO
-      "Representante": REPRESENTANTE
-      "Cidade": CIDADE
-      "UF": UF
-    # NÃO vão para o staging: Ordem de compra, Sit. Embarque, Nota fiscal, Cliente CNPJ (17 são CPF), Desconto médio, Preço médio liquido
-    # a última linha do arquivo é um rodapé de totais: sai dos dados e vira o GABARITO de reconciliação
-    reconciliar: [VALOR_PEDIDO, QTD_SOLICITADA, VALOR_BRUTO]
-    situacoes_esperadas: ["Aberto", "Fatur. Parcial", "Faturado", "Fatur. + Canc.", "Bloqueado", "Cancelado"]
+  # D-71 (23/11/2026, Douglas): `pedidos` (Mercanet, Pedidos_*.csv, valor bruto) APOSENTADO. O pedido do painel vem do BI
+  # (`fontes.sellin`: faturado + carteira pela Data Pedido, `sellin.pedidos_entrados`). A pasta bases/Pedidos não é mais lida.
 
   estrutura:                        # D-49 (02/10/2026): so N4 -> login do Mercanet. A hierarquia N1-N4 vem de `hierarquia` (abaixo)
     arquivo: bases/Estrutura/DePara_Estrutura_Rota.xlsx
@@ -148,14 +125,14 @@ fontes:
       "Cód. cliente": COD_CLIENTE
       "Cliente": NOME_CLIENTE
 
-  sellin:                           # D-42 (22/09/2026) · P-16 · exports do BI (sell-in), COMPLEMENTO aos pedidos do Mercanet (não substitui)
+  sellin:                           # D-42 (22/09/2026) · P-16 · exports do BI (sell-in). D-71: fonte ÚNICA de pedido, faturado e carteira
     pasta: bases/SellIn
     # D-60 (07/10/2026, Douglas): os exports ficam TODOS nesta pasta, com o mês no fim do nome: `<arquivo>_AAAAMM.xlsx`
     # (ex.: "Projeto Rota_202610.xlsx", "Proejto Rota Faturado_202609.xlsx"). Arquivo SEM o mês no nome é IGNORADO (contado no log).
     # O mês do nome tem de ser o mês do conteúdo (senão aborta). Por mês: `cliente` e `faturado` são exigidos; `carteira` só existe
     # no mês vigente (carteira = pedidos em aberto HOJE) — mês sem ela fica com carteira vazia. Substitui as subpastas da D-45.
     padrao_mes: '^(?P<base>.+)_(?P<mes>\d{6})\.xlsx$'
-    obrigatorio: false              # false = arquivo ausente só avisa; true = aborta
+    obrigatorio: true               # D-71: sem o BI não há pedido nem faturado — nenhum export ABORTA (era false: só avisava)
     # Rodapé do export: linha "Total" (vira o GABARITO: a soma das linhas tem de bater), linha em branco e "Filtros aplicados..."
     # (descartada, com o texto guardado no staging-json). Linha que não é dado nem rodapé ABORTA.
     rotulo_total: Total
@@ -276,8 +253,10 @@ regras:                             # D-02: regras do protótipo 2 (conferidas e
     precedencia: [clientes, rota, mercanet]
   canais_sem_controle_de_visita: [TELEFONE]    # acompanhados só por pedido (D-02)
   pedido:
-    situacoes_excluidas: ["Cancelado", "Bloqueado"]   # D-33 (18/09/2026): Bloqueado NÃO conta como pedido tirado (o protótipo 2 contava)
-    coluna_valor: VALOR_PEDIDO                 # é a coluna que o protótipo 2 usa (o rodapé dele diz "bruto − desconto", mas o dado é este)
+    # D-71: o pedido vem do BI, com SITUACAO Faturado | Fatur. Parcial | Carteira — a lista abaixo (D-33, situações do Mercanet)
+    # não exclui nada hoje; fica para o caso de o BI passar a trazer pedido cancelado/bloqueado.
+    situacoes_excluidas: ["Cancelado", "Bloqueado"]
+    coluna_valor: VALOR_PEDIDO                 # D-71: receita líquida do pedido no BI (parte faturada + saldo em carteira)
     # D-25 (17/09/2026): "com pedido" = a loja tem pedido válido NO MÊS até a data (mesma lógica da aderência, D-03).
     # "janela" = regra do protótipo 2 (dia da rota + N dias corridos); continua calculada na LOJA_MES e serve à reconciliação.
     criterio: mes                              # mes | janela
@@ -300,10 +279,15 @@ painel:
   faixas:                           # cores dos percentuais: >= verde, >= ambar, abaixo vermelho (protótipo 2: 90/60)
     verde: 90
     ambar: 60
-  faixas_meta_sellin:               # D-44: cores do "% da meta até a data" do sell-in (>= verde, >= ambar, abaixo vermelho)
+  faixas_meta_sellin:               # D-44: cores do "% da meta até a data" do sell-in (>= verde, >= ambar, abaixo vermelho). D-71: também a da positivação
     verde: 100
     ambar: 80
-  rotulo_valor: "Valor dos pedidos"   # D-35 (18/09/2026): o painel mostra o valor bruto = `Valor total do pedido` dos pedidos válidos; a quantidade solicitada saiu
+  # D-71 (23/11/2026, Guilherme/Douglas): KPI "Positivação da base ativa" = lojas da rota com faturado OU carteira > 0 no mês (mês
+  # fechado: só faturado). Meta = lojas da rota com faturado no MESMO MÊS do ano anterior (`Receita Líquida LY` > 0, mês inteiro:
+  # o BI não traz LY por dia) × (1 + crescimento_pct/100).
+  positivacao:
+    crescimento_pct: 15
+  # D-35 (valor bruto do Mercanet no painel) revista pela D-71: o painel não mostra mais pedido do Mercanet (`rotulo_valor` saiu)
 
 publicacao:                         # D-39 · etapa 6. Destino = <destino>/<rótulo da visão>/<painel.arquivo> (D-05)
   liberada: true                    # D-28: TRAVA. LIBERADA em 02/10/2026 pelo Douglas ("pode fazer o ensaio e publicar"; D-50). Era false desde 18/09.

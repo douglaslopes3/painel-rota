@@ -21,7 +21,7 @@ from datetime import datetime
 import pandas as pd
 
 from . import manifesto, metricas, painel, publicar, qualidade, render
-from .extract import checkins, clientes, comum, estrutura, metas, pedidos, rota_mensal, sellin
+from .extract import checkins, clientes, comum, estrutura, metas, rota_mensal, sellin
 from .load import parquet
 from .transform import calendario, modelo
 from .utils import log as L
@@ -53,8 +53,11 @@ def _verificar() -> dict:
     dif = manifesto.comparar()
     L.log(f"manifesto: {dif['motivo']}" + (f" -> {dif['novos'] + dif['alterados']}" if dif["mudou"] and (dif["novos"] or dif["alterados"]) else ""))
     horas = float(CFG["validacao"].get("base_velha_horas", 0) or 0)
-    for f in ("checkins", "pedidos"):
-        novo = max(a.stat().st_mtime for a in comum.arquivos(f))
+    # D-71: pedido e faturado vêm do BI (sell-in); o Pedidos_*.csv do Mercanet foi aposentado
+    for f, arqs in (("checkins", comum.arquivos("checkins")), ("sell-in", sellin.todos_arquivos())):
+        if not arqs:
+            continue
+        novo = max(a.stat().st_mtime for a in arqs)
         idade = (time.time() - novo) / 3600
         if horas and idade > horas:
             L.log(f"fonte {f}: o arquivo mais recente tem {idade:,.0f} h (limite {horas:,.0f} h) — a extracao do dia foi feita?", "aviso")
@@ -66,10 +69,15 @@ def _ingerir(forcar: bool) -> dict:
     L.etapa_inicio("1 · INGERIR (bases -> staging)")
     rota = rota_mensal.carregar(forcar)
     ci = checkins.carregar(forcar)
-    pd_ = pedidos.carregar(forcar)
+    si = sellin.carregar(forcar)                   # D-42/D-60: sell-in do BI por mês
+    if not si:                                     # D-71: sem o BI o painel não tem pedido nem faturado
+        L.abortar("sell-in: nenhum export do BI em bases/SellIn — desde a D-71 o pedido e o faturado vem so do BI.")
+    pd_, xp = sellin.pedidos_entrados(si)          # D-71: pedido entrado pelo BI (faturado + carteira, pela Data Pedido)
     L.log(f"rota      {len(rota):>8,} clientes | meses {sorted(rota['ANO_MES'].unique())} | {rota['EXECUTIVO'].nunique()} executivos | {rota['SUPERVISOR'].nunique()} supervisores", "ok")
     L.log(f"check-ins {len(ci):>8,} eventos  | {ci['DATA_HORA'].min():%d/%m/%Y %H:%M} a {ci['DATA_HORA'].max():%d/%m/%Y %H:%M} | {ci['LOGIN'].nunique()} logins", "ok")
-    L.log(f"pedidos   {len(pd_):>8,} pedidos  | emissao {pd_['DATA_EMISSAO'].min():%d/%m/%Y} a {pd_['DATA_EMISSAO'].max():%d/%m/%Y}", "ok")
+    L.log(f"pedidos   {len(pd_):>8,} pedidos  | BI, Data Pedido {pd_['DATA_EMISSAO'].min():%d/%m/%Y} a {pd_['DATA_EMISSAO'].max():%d/%m/%Y} | "
+          f"{xp['parciais']:,} parcialmente faturados, {xp['so_carteira']:,} so em carteira | {xp['devolucoes']:,} linha(s) de devolucao fora | "
+          f"{xp['antes_do_1o_export']:,} de antes do 1o export fora (D-71)", "ok")
 
     # chaves entre as bases: só MEDE nesta fase (a marcação por linha é da Fase 2)
     R, C, P = set(rota["COD_CLIENTE"]), set(ci["COD_CLIENTE"]), set(pd_["COD_CLIENTE"])
@@ -157,7 +165,6 @@ def _ingerir(forcar: bool) -> dict:
         if obrig:
             L.abortar(msg)
         L.log(msg, "aviso")
-    si = sellin.carregar(forcar)                   # D-42/D-45: sell-in do BI por mês (raiz = corrente, subpastas = fechados)
     fonte_orc = str((CFG.get("metas_sellin") or {}).get("fonte", "bi"))
     if fonte_orc not in ("metas", "bi"):
         L.abortar(f"metas_sellin.fonte = {fonte_orc!r}: use metas ou bi.")
@@ -212,7 +219,7 @@ def _ingerir(forcar: bool) -> dict:
         L.log(f"sell-in {mes_corrente}: mes vigente SEM o arquivo de carteira (Projeto Rota Carteira_{mes_corrente.replace('-', '')}.xlsx) — carteira zerada no painel", "aviso")
     L.etapa_fim("ok", chaves=chaves, problemas_depara=len(problemas))
     return {"chaves": chaves, "problemas_depara": problemas, "sellin": {k: v for k, v in (cruz or {}).items() if not k.startswith("_")},
-            "_sellin": cruz, "_si": si, "_bases_mes": _bases_por_mes(rota, ci, pd_), "_dados": (rota, ci, pd_, hier, cli)}
+            "_sellin": cruz, "_si": si, "_bases_mes": _bases_por_mes(rota, ci), "_dados": (rota, ci, pd_, hier, cli)}
 
 
 def _ate_dos_dados_staging(ci, pd_) -> str:
@@ -226,14 +233,15 @@ def _modelar(rota, ci, pd_, hier, cli=None) -> dict:
     fv, fp = m["FATO_VISITA"], m["FATO_PEDIDO"]
     L.log(f"visitas: {len(fv):,} (login x cliente x dia) | contam como visita {int(fv['CONTA_COMO_VISITA'].sum()):,} | a clientes da rota "
           f"{int(fv['NA_ROTA'].sum()):,} | no dia da rota {int((fv['NA_ROTA'] & fv['NO_DIA_DA_ROTA']).sum()):,} | com minutos {int(fv['MINUTOS_EM_LOJA'].notna().sum()):,}")
-    L.log(f"pedidos: {len(fp):,} | de clientes da rota {int(fp['NA_ROTA'].sum()):,} | validos {int((fp['NA_ROTA'] & fp['VALIDO']).sum()):,} | "
+    L.log(f"pedidos (BI): {len(fp):,} | de clientes da rota {int(fp['NA_ROTA'].sum()):,} | validos {int((fp['NA_ROTA'] & fp['VALIDO']).sum()):,} | "
           f"na janela do dia da rota {int((fp['NA_ROTA'] & fp['VALIDO'] & fp['NA_JANELA_DA_ROTA']).sum()):,}")
     L.etapa_fim("ok")
     return m
 
 
 def _ate_dos_dados(fv, fp) -> pd.Timestamp:
-    """Última data com check-in E pedido: o painel não vai além do que as duas extrações cobrem."""
+    """Última data com check-in E pedido: o painel não vai além do que as duas extrações cobrem. D-71: o pedido é o do BI (Data
+    Pedido do faturado ou da carteira), então a data vale para o check-in do Mercanet e para o export do BI."""
     return min(fv["DATA"].max(), fp["DATA_EMISSAO"].max())
 
 
@@ -261,7 +269,7 @@ def _calcular(m: dict) -> dict:
     mes_corrente = ate.strftime("%Y-%m")
     meses_rota = sorted(lojas["ANO_MES"].unique())
     if mes_corrente not in meses_rota:
-        L.abortar(f"check-ins e pedidos chegam a {ate:%d/%m/%Y}, mas nao ha rota planejada de {mes_corrente} em bases/Rota (meses com rota: {meses_rota}).")
+        L.abortar(f"check-ins e pedidos (BI) chegam a {ate:%d/%m/%Y}, mas nao ha rota planejada de {mes_corrente} em bases/Rota (meses com rota: {meses_rota}).")
     futuros = [x for x in meses_rota if x > mes_corrente]
     if futuros:
         L.log(f"rota de {futuros} ainda sem check-ins/pedidos: fica fora do painel ate os dados chegarem", "aviso")
@@ -311,12 +319,14 @@ def _calcular(m: dict) -> dict:
             "_total": por_mes[mes_corrente]["_total"], "_aderencia": por_mes[mes_corrente]["_aderencia"]}
 
 
-def _bases_por_mes(rota, ci, pd_) -> dict[str, str]:
+def _bases_por_mes(rota, ci) -> dict[str, str]:
     """Carimbo 'bases de' por mês = data/hora do arquivo de base mais recente ENTRE OS QUE TÊM DADOS DAQUELE MÊS (não o relógio):
-    mesma base -> mesmo HTML, byte a byte. Sell-in não entra no carimbo (os 3 arquivos têm o mesmo nome em todas as pastas)."""
-    mtime = {a.name: a.stat().st_mtime for f in ("rota", "checkins", "pedidos") for a in comum.arquivos(f)}
+    mesma base -> mesmo HTML, byte a byte. D-71: entram a rota, os check-ins e os exports do BI com o mês no nome (`_AAAAMM`)."""
+    mtime = {a.name: a.stat().st_mtime for f in ("rota", "checkins") for a in comum.arquivos(f)}
     out: dict[str, float] = {}
-    for df in (rota, ci, pd_):
+    for mes, arqs in sellin.por_mes()[0].items():
+        out[mes] = max(a.stat().st_mtime for a in arqs.values())
+    for df in (rota, ci):
         for mes, g in df.groupby("ANO_MES"):
             for nome in g["ARQUIVO_ORIGEM"].unique():
                 if nome in mtime:

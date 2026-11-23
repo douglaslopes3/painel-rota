@@ -7,11 +7,11 @@ O que está marcado **A PREENCHER** depende de informação que só o Douglas te
 
 1. **Extrair do Mercanet**, sempre o mês corrente ACUMULADO (do dia 1 até hoje), nunca só o dia:
    - timeline de check-in/check-out → salvar como `bases/Mercanet/Mercanet_AAAA-MM.csv` (ex.: `Mercanet_2026-10.csv`), no lugar do arquivo do mesmo mês
-   - consulta de pedidos do canal Atacado → salvar como `bases/Pedidos/Pedidos_AAAA-MM.csv`, idem
+   - ~~consulta de pedidos do canal Atacado (`bases/Pedidos/Pedidos_AAAA-MM.csv`)~~ **não precisa mais (D-71, 23/11/2026)**: o pedido vem do BI
    - sell-in no BI (D-42), os 3 exports em sequência, com o mesmo filtro, salvos em `bases/SellIn/` com o MÊS NO FIM DO NOME (D-60):
      `Projeto Rota_AAAAMM.xlsx`, `Projeto Rota Carteira_AAAAMM.xlsx` e `Proejto Rota Faturado_AAAAMM.xlsx` (ex.: `Projeto Rota_202610.xlsx`).
      Arquivo sem o mês no nome é ignorado. A carteira só existe no mês vigente (sem eles o painel sai, com aviso)
-     (D-44: alimentam o bloco "Sell-in do mês", o card da semana e as colunas Faturado / % meta / % c/ carteira)
+     (D-44/D-71: são a fonte ÚNICA de pedido, faturado e carteira; sem nenhum export do BI o pipeline ABORTA)
    - **A PREENCHER:** caminho de menu de cada consulta e os filtros exatos (período, canal, usuários). Atenção à P-03: conferir
      se a consulta de check-ins tem filtro de usuário/equipe que deixa vendedores de fora.
 2. **Substituir, nunca somar.** O arquivo novo entra no lugar do antigo, com o mesmo nome. Se quiser guardar o antigo, mova para
@@ -70,7 +70,7 @@ do head também para `Gerencial\Dashboard - Full\Painel_Rota.html`, ao lado do `
    (opcional), `Data Rota <Mês>` e `cidade` — uma linha por loja (duplicadas saem; fica a data mais cedo). **Sem a rota
    do mês novo o pipeline aborta inteiro assim que houver check-in ou pedido do mês novo, e nem o mês fechado sai** (P-18): pedir a rota ao Gui
    antes do dia 1. A do mês anterior FICA na pasta (é ela que dá o mês fechado); `_versoes/` é só para versão substituída de um mesmo mês.
-2. Extrações de check-ins e pedidos do mês novo com o mês no nome (`Mercanet_2026-10.csv`, `Pedidos_2026-10.csv`); as do mês anterior
+2. Extração de check-ins do mês novo com o mês no nome (`Mercanet_2026-10.csv`; pedidos do Mercanet aposentados na D-71); as do mês anterior
    ficam ao lado, com o nome delas. Dois arquivos do MESMO mês na mesma pasta abortam (D-13).
 3. Sell-in do mês novo em `bases/SellIn/` com o mês no nome (`Projeto Rota_AAAAMM.xlsx`, `Projeto Rota Carteira_AAAAMM.xlsx`,
    `Proejto Rota Faturado_AAAAMM.xlsx`, D-60). Os do mês anterior ficam ao lado; a carteira do mês anterior pode sair da pasta.

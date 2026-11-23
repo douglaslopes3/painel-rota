@@ -18,7 +18,7 @@ from .utils.config import PASTA_CURATED
 from .utils.log import log
 
 ARQUIVO = PASTA_CURATED / "manifesto.json"
-FONTES = ("rota", "checkins", "pedidos")
+FONTES = ("rota", "checkins")                  # D-71: Pedidos_*.csv aposentado (o pedido vem do BI, `sellin`)
 
 
 def bases_declaradas() -> list[Path]:

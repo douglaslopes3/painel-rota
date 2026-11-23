@@ -22,7 +22,7 @@ for _f in (sys.stdout, sys.stderr):
     except (AttributeError, OSError):
         pass
 
-from rota.extract import checkins, clientes, comum, estrutura, metas, pedidos, rota_mensal, sellin  # noqa: E402
+from rota.extract import checkins, clientes, comum, estrutura, metas, rota_mensal, sellin  # noqa: E402
 from rota.utils import texto as T  # noqa: E402
 from rota.utils.config import CFG, RAIZ  # noqa: E402
 
@@ -94,28 +94,25 @@ def test_checkins_evento_desconhecido_aborta():
     assert aborta(checkins.ler_arquivo, _csv("ci_ev.csv", [CAB_CI, ruim]))
 
 
-# ------------------------------------------------------------------ pedidos
-CAB_PD = ("Pedido;Código;Cliente;Ordem de compra;Data de emissão;Data Estimada de Entrega;Sit. Embarque;Data de faturamento;Situação;"
-          "Valor total do pedido;Quantidade solicitada;Representante;Cidade;UF;Nota fiscal;Cliente CNPJ;Valor total bruto;Desconto médio;Valor desconto;Preço médio liquido")
-P1 = "1/1;1000001;LOJA A;;03/09/2026;10/09/2026;Não embarcado;;Aberto;1.000,50;10;116;SAO PAULO;SP;0;11111111000111;1.500,50;33,3;500,00;100,05"
-P2 = "1/2;1000002;LOJA B;;04/09/2026;11/09/2026;Não embarcado;05/09/2026;Faturado;2000;20;116;SAO PAULO;SP;1-1;22222222000122;3000;33,3;1000;100"
-
-
-def test_pedidos_rodape_vira_gabarito_e_sai_dos_dados():
-    rod = ";;;;;;;;;3.000,50;30;;;;;;4.500,50;33,3;1.500,00;100"
-    df, x = pedidos.ler_arquivo(_csv("pd_ok.csv", [CAB_PD, P1, P2, rod]))
-    assert len(df) == 2 and x["rodape"] == 1 and x["gabarito"]["VALOR_PEDIDO"] == 3000.5
-    assert df["VALOR_PEDIDO"].tolist() == [1000.5, 2000.0] and "CNPJ" not in " ".join(df.columns)
-    assert pd.isna(df["DATA_FATURAMENTO"].iloc[0]) and df["DATA_FATURAMENTO"].iloc[1] == pd.Timestamp("2026-09-05")
-
-
-def test_pedidos_truncado_nao_reconcilia_e_aborta():
-    rod = ";;;;;;;;;3.000,50;30;;;;;;4.500,50;33,3;1.500,00;100"
-    assert aborta(pedidos.ler_arquivo, _csv("pd_trunc.csv", [CAB_PD, P1, rod]))
-
-
-def test_pedidos_numero_repetido_aborta():
-    assert aborta(pedidos.ler_arquivo, _csv("pd_dup.csv", [CAB_PD, P1, P1]))
+# ------------------------------------------------------------------ pedidos (D-71: do BI, o Pedidos_*.csv do Mercanet foi aposentado)
+def test_pedidos_entrados_do_bi_faturado_mais_carteira_pela_data_pedido():
+    """D-71: pedido entrado = linhas positivas do faturado (de TODOS os meses) + carteira, por número do pedido, datado pela Data
+    Pedido. Devolução sai; parcial vira um pedido só (faturado + saldo); pedido de antes do 1º export fica de fora."""
+    T = pd.to_datetime
+    fat10 = pd.DataFrame({"PEDIDO": ["A", "B", "D", "X"], "COD_CLIENTE": ["1", "2", "1", "3"], "DATA_PEDIDO": T(["2026-10-05", "2026-10-30", "2026-10-07", "2026-09-28"]),
+                          "RECEITA": [100.0, -40.0, 30.0, 10.0], "ARQUIVO_ORIGEM": "f10"})
+    fat11 = pd.DataFrame({"PEDIDO": ["C"], "COD_CLIENTE": ["2"], "DATA_PEDIDO": T(["2026-10-30"]), "RECEITA": [60.0], "ARQUIVO_ORIGEM": "f11"})
+    cart11 = pd.DataFrame({"PEDIDO": ["C", "E"], "COD_CLIENTE": ["2", "4"], "DATA_PEDIDO": T(["2026-10-30", "2026-11-03"]), "CARTEIRA": [40.0, 25.0], "ARQUIVO_ORIGEM": "c11"})
+    vaz = pd.DataFrame({"PEDIDO": [], "COD_CLIENTE": [], "DATA_PEDIDO": T([]), "CARTEIRA": [], "ARQUIVO_ORIGEM": []})
+    cli = pd.DataFrame({"COD_CLIENTE": ["1", "2", "4"], "NOME_CLIENTE": ["UM", "DOIS", "QUATRO"]})
+    si = {"2026-10": {"faturado": fat10, "carteira": vaz, "cliente": cli}, "2026-11": {"faturado": fat11, "carteira": cart11, "cliente": cli}}
+    df, x = sellin.pedidos_entrados(si)
+    r = df.set_index("PEDIDO")
+    assert set(r.index) == {"A", "C", "D", "E"}                                        # B = devolucao; X = pedido de setembro, antes do 1o export
+    assert (r.loc["C", "ANO_MES"], r.loc["C", "VALOR_PEDIDO"], r.loc["C", "SITUACAO"]) == ("2026-10", 100.0, "Fatur. Parcial")   # faturado em nov + saldo
+    assert (r.loc["E", "SITUACAO"], r.loc["A", "SITUACAO"], r.loc["A", "NOME_CLIENTE"]) == ("Carteira", "Faturado", "UM")
+    assert x["devolucoes"] == 1 and x["antes_do_1o_export"] == 1 and x["parciais"] == 1 and list(df.columns) == sellin.PEDIDOS_COLS
+    assert sellin.pedidos_entrados(None)[0].empty
 
 
 # ------------------------------------------------------------------ rota

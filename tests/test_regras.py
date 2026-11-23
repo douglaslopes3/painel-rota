@@ -383,6 +383,17 @@ def test_sellin_so_lojas_da_rota_com_meta_pelos_pesos_das_semanas():
     assert PS["agg"]["mes"][1].loc["136"]["CARTEIRA_SI"] == 20 and "FATURADO_SI" in C
     # D-56: LY = mes inteiro do ano anterior, so lojas da rota (a 99 fica fora; LY vazio = 0), o mesmo em qualquer dia do mes
     assert (m6["LY_SI"], m9["LY_SI"], PS["agg"]["mes"][1].loc["136"]["LY_SI"]) == (120, 120, 10) and "LY_SI" in C
+    # D-71: positivada = faturado > 0 OU carteira > 0 (carteira so no Mes); base LY = lojas com LY > 0; meta = base x 1,15
+    t136 = PS["agg"]["mes"][1].loc["136"]
+    assert (m6["POSITIVADAS_SI"], m6["LOJAS_LY_SI"], round(m6["META_POSITIVACAO_SI"], 2)) == (3, 2, 2.3)      # lojas 1 e 4 faturadas + 2 so carteira
+    assert (m9["POSITIVADAS_SI"], s9["POSITIVADAS_SI"]) == (3, 0)                                          # na semana S2 so a devolucao da loja 1
+    # com a carteira (foto do export) vai o faturado do mes INTEIRO ate o export, em qualquer dia: em 06/10 ja conta a devolucao de 08/10
+    assert (m6["FATURADO_FOTO_SI"], m6["LOJAS_FATURADAS_FOTO_SI"], s9["FATURADO_FOTO_SI"]) == (70, 2, 0) and m6["FATURADO_SI"] == 80
+    assert (t136["POSITIVADAS_SI"], t136["LOJAS_LY_SI"], round(t136["META_POSITIVACAO_SI"], 2)) == (1, 1, 1.15)
+    assert _com_cfg("painel", "positivacao", {"crescimento_pct": 20}, lambda: metricas.sellin(L[L["ANO_MES"] == "2026-10"], SI, pd.date_range("2026-10-01", "2026-10-06"), 30, True)
+                    ).set_index("COD_VENDEDOR").loc["101", "META_POSITIVACAO_SI"] == 2 * 1.2
+    for c in ("POSITIVADAS_SI", "LOJAS_LY_SI", "META_POSITIVACAO_SI"):
+        assert c in C
     # faixa de semanas (D-47 ajuste): em 06/10 (S1) nao ha faixa anterior; em 09/10 (S2) a faixa S1-S2 = S1 (ate 07/10) + S2 no que e somavel
     fx6, fx9 = PS["agg"]["fx"][1], PS["agg"]["fx"][2]
     assert fx6 == {} and list(fx9) == ["S1"]

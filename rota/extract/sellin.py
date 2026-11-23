@@ -8,9 +8,10 @@ mercado e a lista de vendedores N4):
 - `carteira` 1 linha = 1 pedido em aberto;
 - `faturado` 1 linha = 1 pedido × data de faturamento (faturamento parcial = várias linhas).
 
-O sell-in COMPLEMENTA os pedidos do Mercanet, não os substitui: o número do
-pedido do BI (`0111…`) não é o do Mercanet (`1160/5846`) — a ligação é só por
-cliente. Nesta etapa só se lê e se confere; indicador de sell-in é decisão à parte.
+D-71 (23/11/2026): o sell-in SUBSTITUI os pedidos do Mercanet (`Pedidos_*.csv`
+aposentado): `pedidos_entrados` monta o pedido do painel a partir do faturado e da
+carteira, pela `Data Pedido`. O número do pedido do BI (`0111…`) não é o do
+Mercanet (`1160/5846`).
 
 O rodapé do export ("Total", linha em branco, "Filtros aplicados…") sai dos
 dados: o Total vira o GABARITO e a soma das linhas tem de bater com ele, senão o
@@ -219,6 +220,44 @@ def carregar(forcar: bool = False) -> dict[str, dict[str, pd.DataFrame]] | None:
         dados["_sem"] = [k for k in cfg["arquivos"] if k not in arqs]
         out[mes] = dados
     return out
+
+
+PEDIDOS_COLS = ["ANO_MES", "PEDIDO", "COD_CLIENTE", "NOME_CLIENTE", "DATA_EMISSAO", "SITUACAO", "VALOR_PEDIDO", "QTD_SOLICITADA", "ARQUIVO_ORIGEM"]
+
+
+def pedidos_entrados(si: dict[str, dict[str, pd.DataFrame]] | None) -> tuple[pd.DataFrame, dict]:
+    """D-71 (23/11/2026): o PEDIDO do painel passa a vir do BI (o `Pedidos_*.csv` do Mercanet foi aposentado). Pedido entrado =
+    linhas POSITIVAS do faturado (de todos os meses: pedido do fim de um mês faturado no seguinte está no arquivo do seguinte) mais a
+    carteira do mês vigente, agrupadas por número do pedido e datadas pela `Data Pedido`. Devolução (linha negativa) não é pedido
+    entrado (decisão de 05/10/2026; segue no faturado). Faturamento parcial = a parte faturada + o saldo em carteira, um pedido só.
+    Sai no formato do staging de pedidos que o modelo já usa (`VALOR_PEDIDO` = receita líquida; `QTD_SOLICITADA` = 0, o BI não
+    traz). Só entram meses que têm export do BI: pedido de mês anterior ao 1º export fica de fora (contado no `extra`)."""
+    vazio = pd.DataFrame({c: pd.Series(dtype="string") for c in PEDIDOS_COLS}).astype(
+        {"DATA_EMISSAO": "datetime64[ns]", "VALOR_PEDIDO": float, "QTD_SOLICITADA": float})
+    if not si:
+        return vazio, {"pedidos": 0}
+    fat = pd.concat([d["faturado"] for d in si.values()], ignore_index=True)
+    cart = pd.concat([d["carteira"] for d in si.values()], ignore_index=True)
+    devol = fat[fat["RECEITA"] < 0]
+    partes = [fat.loc[fat["RECEITA"] > 0, ["PEDIDO", "COD_CLIENTE", "DATA_PEDIDO", "RECEITA", "ARQUIVO_ORIGEM"]].rename(columns={"RECEITA": "V"}).assign(_F=True),
+              cart.loc[cart["CARTEIRA"] > 0, ["PEDIDO", "COD_CLIENTE", "DATA_PEDIDO", "CARTEIRA", "ARQUIVO_ORIGEM"]].rename(columns={"CARTEIRA": "V"}).assign(_F=False)]
+    x = pd.concat([p for p in partes if len(p)], ignore_index=True) if any(len(p) for p in partes) else None
+    if x is None:
+        return vazio, {"pedidos": 0, "devolucoes": len(devol)}
+    g = x.groupby(["PEDIDO", "COD_CLIENTE"], as_index=False).agg(DATA_EMISSAO=("DATA_PEDIDO", "min"), VALOR_PEDIDO=("V", "sum"),
+                                                                   _NF=("_F", "sum"), _N=("_F", "size"), ARQUIVO_ORIGEM=("ARQUIVO_ORIGEM", "first"))
+    g["SITUACAO"] = "Fatur. Parcial"                                  # parte faturada + saldo em carteira
+    g.loc[g["_NF"] == g["_N"], "SITUACAO"] = "Faturado"
+    g.loc[g["_NF"] == 0, "SITUACAO"] = "Carteira"
+    g["ANO_MES"] = g["DATA_EMISSAO"].dt.strftime("%Y-%m")
+    antes = g[~g["ANO_MES"].isin(set(si))]
+    g = g[g["ANO_MES"].isin(set(si))]
+    nomes = pd.concat([d["cliente"][["COD_CLIENTE", "NOME_CLIENTE"]] for _, d in sorted(si.items())]).dropna().drop_duplicates("COD_CLIENTE", keep="last")
+    g = g.merge(nomes, on="COD_CLIENTE", how="left").assign(QTD_SOLICITADA=0.0)
+    extra = {"pedidos": len(g), "valor": round(float(g["VALOR_PEDIDO"].sum()), 2), "parciais": int((g["SITUACAO"] == "Fatur. Parcial").sum()),
+             "so_carteira": int((g["SITUACAO"] == "Carteira").sum()), "devolucoes": len(devol), "antes_do_1o_export": len(antes),
+             "data_max": g["DATA_EMISSAO"].max()}
+    return g[PEDIDOS_COLS].sort_values(["DATA_EMISSAO", "PEDIDO"]).reset_index(drop=True), extra
 
 
 def conferir(si: dict[str, pd.DataFrame]) -> tuple[list[str], pd.DataFrame]:

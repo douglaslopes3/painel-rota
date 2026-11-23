@@ -16,10 +16,13 @@ faixa = da S<a> até d (D-47); mês = do dia 1 até d. Toda métrica de roteiro 
 | **Total de lojas visitadas** | Visitadas no dia da rota + Fora do roteiro | — |
 | **% visita no dia** | Visitadas no dia da rota ÷ Roteiro | — |
 | **Aderência no mês (D-03)** | das lojas com roteiro **já vencido** até a data, as que tiveram ≥ 1 visita no mês, em qualquer dia ÷ roteiro vencido | rota + check-ins |
-| **Com pedido (D-25)** | lojas do roteiro com pedido válido **no mês, até o último dia do período** (critério `mes`). Critério `janela` (protótipo 2): pedido na DATA_ROTA ou até 1 dia corrido depois | pedidos |
+| **Com pedido (D-25)** | lojas do roteiro com pedido válido **no mês, até o último dia do período** (critério `mes`). Critério `janela` (protótipo 2): pedido na DATA_ROTA ou até 1 dia corrido depois. **D-71:** pedido = pedido entrado no BI (linhas positivas do faturado + carteira, pela Data Pedido); decide o atendimento das lojas TELEFONE | sell-in (BI) |
 | **Visita + pedido** · **Sem contato** | critério `mes`: visita em qualquer dia do mês até a data E pedido no mês · nem uma nem outro. Critério `janela`: no dia da rota | — |
 | **% positivação** · **% aderência** | Com pedido ÷ Roteiro · Visitadas até a data (qualquer dia do mês) ÷ Roteiro — no escopo mês é a Aderência no mês (D-03) | — |
-| **Valor dos pedidos** (D-35) | Σ `Valor total do pedido` (valor bruto) dos pedidos válidos contados — **é o valor mostrado no painel**, em todas as visões | pedidos |
+| ~~**Valor dos pedidos** (D-35)~~ | **D-71: fora do painel.** Era o valor bruto do Mercanet; hoje o VALOR_PEDIDOS da camada curada é a receita líquida do pedido no BI | sell-in (BI) |
+| **Receita líquida** (KPI, D-71) | faturado + carteira das lojas da rota; no dia mais recente, faturado do mês inteiro até o export (`FATURADO_FOTO_SI`) + carteira (foto do mesmo export); nos outros dias, só o faturado até o dia. % = ÷ orçado do mês; cor = ÷ meta até a data pelos pesos (faixas 100/80) | sell-in (BI) + metas |
+| **Cumprimento do roteiro** (KPI, D-71) | Visitadas na semana planejada ÷ roteiro vencido (presencial), faixas 90/60 | rota + check-ins |
+| **Positivação da base ativa** (KPI, D-71) | lojas da rota com faturado > 0 OU carteira > 0 no mês (mês fechado ou dia anterior ao mais recente: só faturado) ÷ meta; meta = lojas da rota com `Receita Líquida LY` > 0 (mesmo mês do ano anterior, mês inteiro) × 1,15 (`painel.positivacao.crescimento_pct`); faixas 100/80 | sell-in (BI) |
 | **Quantidade solicitada** | Σ `Quantidade solicitada` dos mesmos pedidos — unidade não declarada; fica na camada curada, **fora do painel** (D-35) | pedidos |
 | **Telefone: roteiro / com pedido / valor** | as mesmas contas para as lojas TELEFONE, que não têm controle de visita | rota + pedidos |
 | **1ª entrada · Última saída** | menor check-in e maior check-out do dia, pelo LOGIN do vendedor | check-ins |
