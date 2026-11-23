@@ -48,8 +48,18 @@ def _pesos_do_dia(pesos: dict | None, semana) -> tuple[float, float]:
 
 def _fim_do_periodo(d: pd.Timestamp, dias_rota: pd.DataFrame, ate: pd.Timestamp) -> pd.Timestamp:
     """D-66: semana e mês vão até o dia selecionado; o ÚLTIMO dia de rota leva o que vem depois dele até o fim dos dados
-    (faturado de 31/10/2026, sábado, com a última rota em 30/10). O escopo "dia" não muda."""
-    return max(d, ate) if d == dias_rota["DATA"].iloc[-1] else d
+    (faturado de 31/10/2026, sábado, com a última rota em 30/10). D-71/P-22: o dia de rota MAIS RECENTE com dados (o último
+    <= `ate`) também vai até `ate` (rota em 19/11 e dados até 22/11: o mês pega o faturado e os check-ins de 20 a 22/11).
+    O escopo "dia" não muda; a semana para no fim da faixa do dia (`_fim_da_semana`)."""
+    passados = dias_rota.loc[dias_rota["DATA"] <= ate, "DATA"]
+    estende = d == dias_rota["DATA"].iloc[-1] or (len(passados) and d == passados.iloc[-1])
+    return max(d, ate) if estende else d
+
+
+def _fim_da_semana(d: pd.Timestamp, fim: pd.Timestamp, sem_fim: pd.Timestamp) -> pd.Timestamp:
+    """P-22: a semana (e as faixas que terminam nela) não passa do fim da faixa do dia — dados até a segunda seguinte não entram
+    na semana anterior. No último dia do mês a faixa vai ao fim do mês: a D-66 não muda."""
+    return max(d, min(fim, sem_fim)) if not pd.isna(sem_fim) else fim
 
 
 def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp, si: dict | None = None) -> dict:
@@ -74,10 +84,11 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
              .merge(metricas.sellin(L, si, dias, meta_pct, cart), on="COD_VENDEDOR", how="outer"))
         return k.set_index("COD_VENDEDOR")[COLS].fillna(0)
 
-    for d, ini_sem, sem in zip(dias_rota["DATA"], dias_rota["SEMANA_INICIO"], dias_rota["SEMANA_NOME"]):
+    for d, ini_sem, sem, sem_fim in zip(dias_rota["DATA"], dias_rota["SEMANA_INICIO"], dias_rota["SEMANA_NOME"], dias_rota["SEMANA_FIM"]):
         p_sem, p_acum = _pesos_do_dia(pesos, sem)
         fim = _fim_do_periodo(d, dias_rota, ate)
-        escopos = {"dia": ([d], 0.0, False), "sem": (pd.date_range(max(ini_sem, ini_mes), fim), p_sem, False),
+        fim_sem = _fim_da_semana(d, fim, sem_fim)
+        escopos = {"dia": ([d], 0.0, False), "sem": (pd.date_range(max(ini_sem, ini_mes), fim_sem), p_sem, False),
                    "mes": (pd.date_range(ini_mes, fim), p_acum, True)}                   # carteira = a de hoje: só no mês
         for e, (dias, meta_pct, cart) in escopos.items():
             agg[e].append(calcular(dias, meta_pct, cart))
@@ -87,7 +98,7 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
         if not pd.isna(sem) and sem in semanas:
             k_sem = semanas.index(sem)
             for a in range(k_sem):
-                dias = pd.date_range(ini_semana[semanas[a]], fim)
+                dias = pd.date_range(ini_semana[semanas[a]], fim_sem)
                 meta = sum(pesos[n] for n in semanas[a:k_sem + 1]) if pesos else 0.0
                 fx[semanas[a]] = calcular(dias, meta, False)
         agg["fx"].append(fx)

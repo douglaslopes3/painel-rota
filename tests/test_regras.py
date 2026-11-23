@@ -251,8 +251,9 @@ def test_painel_so_leva_a_visao_e_os_cards_fecham_com_a_lista():
     assert {l[0] for l in J["lojas"]} == {"1", "2", "3", "4"} and [x["cod"] for x in J["vend"]] == ["101"] and len(J["sups"]) == 1
     assert [d["lab"] for d in J["dias"]] == ["05/10", "06/10", "09/10"] and [d["futuro"] for d in J["dias"]] == [False, False, True]
     C = {c: i for i, c in enumerate(J["cols"])}
-    mes_0610 = J["agg"]["mes"][1][0]                                          # mês até 06/10, vendedor 101
-    assert (mes_0610[C["ROTEIRO"]], mes_0610[C["VISITADAS_NA_SEMANA"]], mes_0610[C["COM_PEDIDO"]], mes_0610[C["VALOR_PEDIDOS"]]) == (3, 2, 1, 100.0)      # sem o Bloqueado (D-33)
+    mes_0610 = J["agg"]["mes"][1][0]          # mês do 06/10, vendedor 101: o dia mais recente vai até os dados, 07/10 (P-22)
+    assert (mes_0610[C["ROTEIRO"]], mes_0610[C["VISITADAS_NA_SEMANA"]], mes_0610[C["COM_PEDIDO"]], mes_0610[C["VALOR_PEDIDOS"]]) == (3, 3, 1, 100.0)      # loja 2 visitada em 07/10; sem o Bloqueado (D-33)
+    assert J["agg"]["mes"][0][0][C["VISITADAS_NA_SEMANA"]] == 1 and J["dias"][1]["df"] == 7                 # o 05/10 não muda
     assert {"VISITADAS_NA_SEMANA", "FORA_DA_SEMANA", "VISITA_E_PEDIDO", "SEM_CONTATO"} <= set(J["cols"])     # D-54: o detalhe dos cards depende delas
     assert {"FORA_ANTES_DA_SEMANA", "FORA_DEPOIS_DA_SEMANA"} <= set(J["cols"])                              # D-67: card, gráfico, tabelas e Excel
     assert "QTD_SOLICITADA" not in J["cols"] and J["horarios"][0][0] == ["09:00", "15:05"]     # D-35: o painel leva o valor; a quantidade saiu
@@ -451,6 +452,24 @@ def test_d66_ultimo_dia_de_rota_leva_o_faturado_ate_o_fim_dos_dados():
     J = painel.montar(P31, DV, V_HEAD, "x")
     assert (J["dias"][-1]["dm"], J["dias"][-1]["df"], J["dias"][0]["df"]) == (9, 31, J["dias"][0]["dm"])
     painel.validar(J, P31, DV, V_HEAD)
+
+
+def test_p22_dia_de_rota_mais_recente_vai_ate_os_dados_sem_passar_da_semana():
+    """D-71/P-22: rotas em 05, 06 e 09/10. Dados até 07/10: o dia 06 (o mais recente) leva o faturado de 07/10 no mês e na
+    semana (S1 vai até 07). Dados até 08/10: o mês leva o de 08/10, a semana S1 não; o dia 09 segue futuro e o 05 não muda."""
+    cod = SI["faturado"]["COD_CLIENTE"].iloc[0]
+    v = L.loc[L.COD_CLIENTE == cod, "COD_VENDEDOR"].iloc[0]
+    for ate in ("2026-10-07", "2026-10-08"):
+        extra = SI["faturado"].iloc[[0]].assign(DATA_FATURAMENTO=T(ate), RECEITA=1000.0)
+        si = {"cliente": SI["cliente"], "carteira": SI["carteira"], "faturado": pd.concat([SI["faturado"], extra], ignore_index=True)}
+        sem_extra = {"cliente": SI["cliente"], "carteira": SI["carteira"], "faturado": SI["faturado"]}
+        P1, P0 = (_com_cfg("calendario", "semana", "faixa_do_mes", lambda s=s: painel.preparar(M, L, T(ate), s)) for s in (si, sem_extra))
+        dif = {e: P1["agg"][e][1].loc[v]["FATURADO_SI"] - P0["agg"][e][1].loc[v]["FATURADO_SI"] for e in ("dia", "sem", "mes")}
+        assert dif == {"dia": 0, "sem": 1000 if ate == "2026-10-07" else 0, "mes": 1000}, (ate, dif)
+        assert P1["agg"]["mes"][0].loc[v]["FATURADO_SI"] == P0["agg"]["mes"][0].loc[v]["FATURADO_SI"]   # 05/10 nao muda
+        J = painel.montar(P1, DV, V_HEAD, "x")
+        assert [(d["dm"], d["df"], d["futuro"]) for d in J["dias"]] == [(5, 5, False), (6, T(ate).day, False), (9, 9, True)]
+        painel.validar(J, P1, DV, V_HEAD)
 
 
 def test_d66_data_da_carteira_vem_do_export_nao_do_faturado():

@@ -344,7 +344,7 @@ function temCart(){return temSi()&&!D.meta.sellin.sem_carteira;}
 function cartHoje(){return temCart()&&DAY===ultimoDia();}
 function clsMeta(p){if(p===null||p===undefined)return '';var f=D.meta.sellin.faixas;return p>=f.verde?'pos':(p>=f.ambar?'amber':'neg');}
 function heroClsMeta(p){var c=clsMeta(p);return c==='pos'?'grn':(c==='amber'?'amb':(c==='neg'?'red':''));}
-/* D-66: fim do acumulado (semana, faixa, mes): o ultimo dia de rota vai ate o fim dos dados */
+/* D-66 e P-22: fim do acumulado do mes (df): o ultimo dia de rota do mes e o dia mais recente com dados vao ate o fim dos dados */
 function labFim(d){return String(d.df).padStart(2,'0')+'/'+d.d.slice(5,7);}
 function ultimoDia(){var u=0;D.dias.forEach(function(d,i){if(!d.futuro)u=i;});return u;}
 /* linhas da tabela: vendedores (visão de um supervisor ou supervisor filtrado) ou supervisores (visão de gerente/head sem filtro) */
