@@ -352,6 +352,7 @@ function renderTop(){var m=D.meta;
   if(temSi()){document.getElementById('pSi').style.display='';document.getElementById('hSi').textContent=m.sellin.ate;}
   var sem=D.vend.filter(function(v){return !v.app;});
   document.getElementById('vendBox').style.display=solo()?'none':'';
+  document.querySelector('.tab[data-tab="equipe"]').textContent=solo()?'Meu mês':'Equipe no mês';
   document.getElementById('semApp').innerHTML=sem.length&&solo()?'<div class="banner">'+ICO.alerta+'<div><b>Nenhum check-in seu no mês.</b> As visitas aparecem zeradas porque o check-in não está sendo feito no aplicativo, não necessariamente por falta de atendimento.</div></div>':sem.length?'<div class="banner">'+ICO.alerta+'<div><b>'+sem.length+' de '+D.vend.length+
     (D.vend.length===1?' vendedor':' vendedores')+' sem nenhum check-in no mês:</b> '+sem.map(function(v){return esc(v.nome);}).join(', ')+
     '. '+(sem.length===1?'As visitas dele aparecem zeradas':'As visitas deles aparecem zeradas')+' porque o check-in não está sendo feito no aplicativo, não necessariamente por falta de atendimento.</div></div>':'';
@@ -459,7 +460,7 @@ function renderTable(){var rows=linhasOrdenadas(),cols=colsAtivas(rows);
     ' <span class="ar">'+(SORT.k===c.k?(SORT.dir===1?'&#9650;':'&#9660;'):'')+'</span></th>';}).join('');
   var t=derivar(somar(ESC,DAY,vendDaVisao()));t.nome='TOTAL';t.sub=rows.length+(porSupervisor()?(rows.length===1?' supervisor':' supervisores'):(rows.length===1?' vendedor':' vendedores'));t.semApp=0;t.h=[null,null];
   document.getElementById('tabBody').innerHTML='<tr class="tot">'+cols.map(function(c){return cel(t,c);}).join('')+'</tr>'+rows.map(function(r){return '<tr>'+cols.map(function(c){return cel(r,c);}).join('')+'</tr>';}).join('');}
-function renderBody(){document.getElementById('tblTitulo').textContent=(porSupervisor()?'Supervisores':'Vendedores')+(SUP>=0?' · '+D.sups[SUP].nome:'')+' · '+({dia:'dia',sem:'semana',fx:'semanas '+faixaLab(),mes:'mês'})[ESC];renderTable();}
+function renderBody(){document.getElementById('tblTitulo').textContent=(solo()?'Indicadores':porSupervisor()?'Supervisores':'Vendedores')+(SUP>=0?' · '+D.sups[SUP].nome:'')+' · '+({dia:'dia',sem:'semana',fx:'semanas '+faixaLab(),mes:'mês'})[ESC];renderTable();}
 /* ---------- lojas do dia ---------- */
 /* D-54: semana planejada da loja = dias si..sf do dia de rota dela; conta visita ate o dia selecionado */
 function naSemana(l,v,dm){var r=D.dias[l[4]];return v[0]>=r.si&&v[0]<=Math.min(r.sf,dm);}
@@ -519,7 +520,7 @@ var LCOLS=[{k:'cod',l:'Código',f:function(x){return x.l[0];},cls:'l'},{k:'nome'
   {k:'ly',l:'LY (mês inteiro)',f:function(x){return x.ly;},fmt:function(x){return x.ly?brl(x.ly):'<span class="dim">—</span>';},si:1},
   {k:'dly',l:'Δ vs LY',f:function(x){return x.dly===null?-Infinity:x.dly;},fmt:function(x){return delta(x.dly);},si:1}];
 var LMONEY=['meta','vp','vf','ly','dly'];
-function lcolsAtivas(temTel){return LCOLS.filter(function(c){return (!c.grupo||D.sups.length>1)&&(!c.tel||temTel)&&(!c.si||temSi());});}
+function lcolsAtivas(temTel){return LCOLS.filter(function(c){return (c.k!=='vend'||!solo())&&(!c.grupo||D.sups.length>1)&&(!c.tel||temTel)&&(!c.si||temSi());});}
 function lojasDoMes(){var vis=vendDaVisao(),q=(document.getElementById('q2').value||'').trim().toLowerCase();
   return D.lojas.filter(function(l){return vis.indexOf(l[3])>=0;}).map(lojaMes).filter(function(x){
     return (ST==='todas'||(ST==='venc'&&x.venc)||(ST==='aberto'&&x.sit===0)||(ST==='fora'&&x.sit===1)||(ST==='atend'&&x.sit===2)||(ST==='porvir'&&x.sit===3))&&
