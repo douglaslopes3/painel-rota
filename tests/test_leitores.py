@@ -27,6 +27,8 @@ from rota.utils import texto as T  # noqa: E402
 from rota.utils.config import CFG, RAIZ  # noqa: E402
 
 TMP = Path(tempfile.mkdtemp(prefix="rota_testes_"))
+# D-73: os testes do sell-in foram escritos para os 3 arquivos (layout antigo); o layout novo tem testes proprios (_novo)
+CFG["fontes"]["sellin"]["layout"] = "antigo"
 
 
 def aborta(fn, *a) -> bool:
@@ -379,6 +381,63 @@ def test_sellin_mes_no_nome_carteira_so_no_vigente_e_sem_mes_ignorado():
         assert aborta(sellin.carregar, True)
     finally:
         CFG["fontes"]["sellin"]["pasta"] = antes
+
+
+_CAB_FAT_NOVO = ["Ano mês", "Numero Pedido", "Data Pedido", "Data Faturamento", "Cód. cliente", "Desc. categoria", "Cód. material",
+                 "Receita Líquida", "Peso Líquido", "Preço Médio", "Receita Líquida LY", "Peso Líquido LY", "Preço Médio LY"]
+_CAB_CART_NOVO = ["Ano mês", "Numero Pedido", "Data Pedido", "Cód. cliente", "Desc. categoria", "Cód. material",
+                  "Receita Líquida Carteira Total", "Peso Carteira Total", "Preço Médio Carteira Total"]
+
+
+def _fat_novo(pasta: Path, nome: str, linhas: list[list]) -> None:
+    v = lambda i: sum(l[i] or 0 for l in linhas)                                                     # noqa: E731
+    tot = ["Total"] + [None] * 6 + [v(7), v(8), None, v(10), v(11), None]
+    pd.DataFrame(linhas + [tot, [None] * 13, ["Filtros aplicados"] + [None] * 12], columns=_CAB_FAT_NOVO).to_excel(pasta / nome, index=False, sheet_name="Export")
+
+
+def _cart_novo(pasta: Path, nome: str, linhas: list[list]) -> None:
+    tot = ["Total"] + [None] * 5 + [sum(l[6] for l in linhas), sum(l[7] for l in linhas), None]
+    pd.DataFrame(linhas + [tot], columns=_CAB_CART_NOVO).to_excel(pasta / nome, index=False, sheet_name="Export")
+
+
+def test_sellin_layout_novo_ly_em_linhas_proprias_e_carteira_pela_foto_mais_recente():
+    """D-73: `Faturado_AAAAMM` traz receita, kg e, em linhas proprias datadas no ano anterior, o LY; `Carteira_AAAAMMDD` = foto do
+    dia (vale a mais recente; a anterior fica na pasta, ignorada). O `cliente` e montado dos detalhes, sem orcado e sem vendedor do BI."""
+    base = TMP / "sellin_novo"
+    base.mkdir()
+    T_ = pd.Timestamp
+    _fat_novo(base, "Faturado_202610.xlsx", [
+        ["2026/10", "0111000001", T_("2026-10-02"), T_("2026-10-05"), "0001004628", "BALA", "9000001", 100.0, 10.0, 10.0, None, None, None],
+        ["2026/10", "0111000001", T_("2026-10-02"), T_("2026-10-05"), "0001004628", "GOMAS", "9000002", 60.0, 4.0, 15.0, None, None, None],
+        ["2026/10", "0060000009", T_("2025-10-07"), T_("2025-10-07"), "0001004628", "BALA", "9000001", None, None, None, 80.0, 8.0, 10.0],
+        ["2026/10", "0060000010", T_("2025-10-08"), T_("2025-10-08"), "0001009999", "BALA", "9000001", None, None, None, 30.0, 3.0, 10.0]])
+    _fat_novo(base, "Faturado_202609.xlsx", [
+        ["2026/09", "0111000000", T_("2026-09-02"), T_("2026-09-03"), "0001004628", "BALA", "9000001", 50.0, 5.0, 10.0, None, None, None]])
+    _cart_novo(base, "Carteira_20261015.xlsx", [["2026/10", "0111000005", T_("2026-10-14"), "0001004628", "BALA", "9000001", 999.0, 99.0, 10.1]])
+    _cart_novo(base, "Carteira_20261020.xlsx", [["2026/10", "0111000007", T_("2026-10-19"), "0001004628", "BALA", "9000001", 40.0, 4.0, 10.0],
+                                                ["2026/11", "0111000008", T_("2026-10-20"), "0001005555", "GOMAS", "9000002", 20.0, 1.0, 20.0]])
+    salvo = (CFG["fontes"]["sellin"]["layout"], CFG["fontes"]["sellin"]["novo"]["pasta"])
+    CFG["fontes"]["sellin"]["layout"], CFG["fontes"]["sellin"]["novo"]["pasta"] = "novo", str(base)
+    try:
+        meses, ign = sellin.por_mes()
+        assert sorted(meses) == ["2026-09", "2026-10"] and meses["2026-10"]["carteira"].name == "Carteira_20261020.xlsx"
+        assert len(ign) == 1 and ign[0].startswith("Carteira_20261015.xlsx")
+        si = sellin.carregar(forcar=True)
+        o = si["2026-10"]
+        assert o["faturado"]["RECEITA"].sum() == 160.0 and o["faturado"]["PESO"].sum() == 14.0 and len(o["faturado"]) == 2   # sem as linhas de LY
+        assert o["faturado_ly"]["RECEITA_LY"].sum() == 110.0 and set(o["faturado"]["CATEGORIA"]) == {"BALA", "GOMAS"}
+        c = o["cliente"].set_index("COD_CLIENTE")
+        assert (c.loc["1004628", "RECEITA"], c.loc["1004628", "RECEITA_LY"], c.loc["1004628", "CARTEIRA"], c.loc["1004628", "PESO_CARTEIRA"]) == (160.0, 80.0, 40.0, 4.0)
+        assert c.loc["1009999", "RECEITA_LY"] == 30.0 and c.loc["1009999", "RECEITA"] == 0.0           # cliente so com LY entra
+        assert c["ORCADO"].isna().all() and c["COD_VENDEDOR"].isna().all() and c.loc["1005555", "CARTEIRA"] == 20.0
+        assert si["2026-09"]["_sem"] == ["carteira"] and si["2026-09"]["carteira"].empty and sellin.conferir(o)[0] == []
+        df, x = sellin.pedidos_entrados(si)                                      # pedido entrado sai do faturado do mes + carteira
+        assert set(df["PEDIDO"]) == {"0111000000", "0111000001", "0111000007", "0111000008"} and x["pedidos"] == 4
+        _fat_novo(base, "Faturado_202608.xlsx", [                                 # receita e LY na mesma linha: aborta
+            ["2026/08", "0111000003", T_("2026-08-02"), T_("2026-08-03"), "0001004628", "BALA", "9000001", 50.0, 5.0, 10.0, 40.0, 4.0, 10.0]])
+        assert aborta(sellin.carregar, True)
+    finally:
+        CFG["fontes"]["sellin"]["layout"], CFG["fontes"]["sellin"]["novo"]["pasta"] = salvo
 
 
 def test_sellin_filtros_carteira_sem_ano_mes_nao_e_diferenca():

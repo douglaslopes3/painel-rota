@@ -13,6 +13,12 @@ aposentado): `pedidos_entrados` monta o pedido do painel a partir do faturado e 
 carteira, pela `Data Pedido`. O número do pedido do BI (`0111…`) não é o do
 Mercanet (`1160/5846`).
 
+D-73 (24/11/2026): layout NOVO (`fontes.sellin.layout: novo`, pasta `Novas bases`): dois exports por pedido ×
+categoria × material, com kg e LY — `Faturado_AAAAMM` (receita, kg e, em linhas próprias datadas no ano anterior, o
+LY) e `Carteira_AAAAMMDD` (foto do dia do export). O `cliente` (1 linha por cliente: receita, LY, carteira, kg) passa
+a ser MONTADO a partir deles; o orçado vem só do arquivo de metas (D-52) e o vendedor do BI não vem mais. O resto do
+pipeline recebe o mesmo formato do layout antigo, que continua disponível trocando a chave.
+
 O rodapé do export ("Total", linha em branco, "Filtros aplicados…") sai dos
 dados: o Total vira o GABARITO e a soma das linhas tem de bater com ele, senão o
 arquivo está truncado — e o pipeline aborta. Linha que não é dado nem rodapé
@@ -35,23 +41,77 @@ _RE_ANO_MES = re.compile(r"^\d{4}/\d{2}$")
 _RE_COD_N4 = re.compile(r"\((\d+)\)\s*$")
 
 
+def novo() -> bool:
+    """D-73: layout novo (2 exports com kg e LY) ou o antigo (3 arquivos)."""
+    return str(CFG["fontes"]["sellin"].get("layout") or "antigo").strip().lower() == "novo"
+
+
+def _arquivos() -> dict:
+    """Declaração dos arquivos do layout ativo: {tipo: {colunas, valores, chave, ...}}."""
+    cfg = CFG["fontes"]["sellin"]
+    return cfg["novo"]["arquivos"] if novo() else cfg["arquivos"]
+
+
+def pasta() -> Path:
+    cfg = CFG["fontes"]["sellin"]
+    return caminho(cfg["novo"]["pasta"] if novo() else cfg["pasta"])
+
+
 def _tipo_do_nome(base: str) -> str | None:
     """Tipo (cliente, carteira, faturado) cujo arquivo declarado, sem a extensão, é `base` (sem acento/caixa/espaço duplo)."""
     cfg = CFG["fontes"]["sellin"]
     return next((k for k, a in cfg["arquivos"].items() if chave_texto(Path(a["arquivo"]).stem) == chave_texto(base)), None)
 
 
+def _tipo_novo(nome: str):
+    """D-73: (tipo, match) pelo padrão do nome no layout novo; (None, None) se não casar."""
+    for k, a in CFG["fontes"]["sellin"]["novo"]["arquivos"].items():
+        m = re.match(a["padrao"], nome, re.IGNORECASE)
+        if m:
+            return k, m
+    return None, None
+
+
+def _por_mes_novo() -> tuple[dict[str, dict[str, Path]], list[str]]:
+    """D-73: `Faturado_AAAAMM` = o mês do nome; `Carteira_AAAAMMDD` = foto do dia: vale a MAIS RECENTE, no mês dela (as anteriores
+    ficam na pasta e saem como ignoradas — nada é apagado)."""
+    p = pasta()
+    if not p.exists():
+        return {}, []
+    out: dict[str, dict[str, Path]] = {}
+    ignorados: list[str] = []
+    carteiras: list[tuple[str, Path]] = []
+    for a in sorted(p.iterdir()):
+        if not a.is_file() or a.name.startswith("~$"):
+            continue
+        tipo, m = _tipo_novo(a.name)
+        if tipo == "faturado":
+            mes = f"{m.group('mes')[:4]}-{m.group('mes')[4:]}"
+            out.setdefault(mes, {})["faturado"] = a
+        elif tipo == "carteira":
+            carteiras.append((m.group("data"), a))
+        else:
+            ignorados.append(a.name)
+    if carteiras:
+        data, a = max(carteiras)
+        out.setdefault(f"{data[:4]}-{data[4:6]}", {})["carteira"] = a
+        ignorados += [f"{x.name} (foto anterior a {data[6:]}/{data[4:6]}/{data[:4]})" for _, x in carteiras if x != a]
+    return dict(sorted(out.items())), ignorados
+
+
 def por_mes() -> tuple[dict[str, dict[str, Path]], list[str]]:
     """D-60: arquivos `<arquivo>_AAAAMM.xlsx` da pasta do sell-in, agrupados por mês: {`AAAA-MM`: {tipo: caminho}}.
     Devolve também os arquivos IGNORADOS (sem o mês no nome ou de base desconhecida). Temporários do Excel (`~$`) ficam fora."""
+    if novo():
+        return _por_mes_novo()
     cfg = CFG["fontes"]["sellin"]
-    pasta = caminho(cfg["pasta"])
-    if not pasta.exists():
+    p = pasta()
+    if not p.exists():
         return {}, []
     rx = re.compile(cfg["padrao_mes"], re.IGNORECASE)
     out: dict[str, dict[str, Path]] = {}
     ignorados: list[str] = []
-    for a in sorted(pasta.iterdir()):
+    for a in sorted(p.iterdir()):
         if not a.is_file() or a.name.startswith("~$"):
             continue
         m = rx.match(a.name)
@@ -73,9 +133,9 @@ def todos_arquivos() -> list[Path]:
 
 def _vazio(tipo: str) -> pd.DataFrame:
     """Detalhe ausente (D-60: carteira fora do mês vigente) = tabela vazia com as colunas do staging."""
-    cols = list(CFG["fontes"]["sellin"]["arquivos"][tipo]["colunas"].values()) + ["ARQUIVO_ORIGEM"]
+    cols = list(_arquivos()[tipo]["colunas"].values()) + ["ARQUIVO_ORIGEM"]
     df = pd.DataFrame({c: pd.Series(dtype="string") for c in cols})
-    for c in CFG["fontes"]["sellin"]["arquivos"][tipo]["valores"]:
+    for c in _arquivos()[tipo]["valores"]:
         df[c] = df[c].astype(float)
     for c in ("DATA_PEDIDO", "DATA_FATURAMENTO"):
         if c in df:
@@ -85,12 +145,14 @@ def _vazio(tipo: str) -> pd.DataFrame:
 
 def ler_arquivo(arq: Path, tipo: str | None = None) -> tuple[pd.DataFrame, dict]:
     cfg = CFG["fontes"]["sellin"]
-    if tipo is None:
+    if tipo is None and novo():
+        tipo = _tipo_novo(arq.name)[0]
+    elif tipo is None:
         m = re.match(cfg.get("padrao_mes") or r"^(?P<base>.+)\.xlsx$", arq.name, re.IGNORECASE)
         tipo = _tipo_do_nome(m.group("base") if m else arq.stem)
     if tipo is None:
-        abortar(f"{arq.name}: arquivo de sell-in nao declarado em fontes.sellin.arquivos.")
-    dcl = cfg["arquivos"][tipo]
+        abortar(f"{arq.name}: arquivo de sell-in nao declarado em fontes.sellin ({'novo.arquivos' if novo() else 'arquivos'}).")
+    dcl = _arquivos()[tipo]
     tol = float(CFG["validacao"]["tolerancia_reconciliacao"])
     try:
         bruto = pd.read_excel(arq, sheet_name=0, engine="calamine", dtype=object)
@@ -134,7 +196,7 @@ def ler_arquivo(arq: Path, tipo: str | None = None) -> tuple[pd.DataFrame, dict]
     for c in ("DATA_PEDIDO", "DATA_FATURAMENTO"):
         if c in df:
             df[c] = pd.to_datetime(df[c], errors="coerce")
-    for c in ("NOME_CLIENTE", "BANDEIRA", "CIDADE", "N1_BI", "N2_BI", "N3_BI", "N4_BI"):
+    for c in ("NOME_CLIENTE", "BANDEIRA", "CIDADE", "N1_BI", "N2_BI", "N3_BI", "N4_BI", "CATEGORIA", "MATERIAL"):
         if c in df:
             df[c] = texto(df[c])
     if "N4_BI" in df:
@@ -159,7 +221,7 @@ def filtros_diferentes(filtros: dict[str, str]) -> bool:
     """Os 'Filtros aplicados' dos exports de um mês divergem? D-63: o arquivo `so_mes_vigente` (carteira = pedidos em aberto HOJE,
     de qualquer mês) vem sem o filtro 'Ano mês' por natureza — essa linha sai da comparação só dele; o resto (tipo de mercado,
     vendedores) continua tendo de ser igual."""
-    arqs = CFG["fontes"]["sellin"]["arquivos"]
+    arqs = _arquivos()
 
     def sem_ano_mes(f: str) -> str:
         return " / ".join(p for p in f.split(" / ") if not re.match(r"ano m.s\b", p.strip(), re.IGNORECASE))
@@ -182,9 +244,9 @@ def _carregar_pasta(rotulo: str, arqs: dict[str, Path], forcar: bool) -> tuple[d
             log(f"{rotulo + '/' if rotulo else ''}{a.name}: reconciliado com a linha Total em {list(x['gabarito'])}", "ok")
         out[tipo], meses[tipo], filtros[tipo] = df, x["meses"], x["filtros"]
     if len({tuple(m) for m in meses.values()}) > 1:
-        log(f"sell-in {rotulo or 'corrente'}: os 3 arquivos nao cobrem os mesmos meses {meses} — foram extraidos com filtros diferentes?", "aviso")
+        log(f"sell-in {rotulo or 'corrente'}: os arquivos nao cobrem os mesmos meses {meses} — foram extraidos com filtros diferentes?", "aviso")
     if filtros_diferentes(filtros):
-        log(f"sell-in {rotulo or 'corrente'}: os 3 arquivos tem 'Filtros aplicados' DIFERENTES — conferir a extracao no BI", "aviso")
+        log(f"sell-in {rotulo or 'corrente'}: os arquivos tem 'Filtros aplicados' DIFERENTES — conferir a extracao no BI", "aviso")
     return out, sorted(set(m for ms in meses.values() for m in ms))
 
 
@@ -195,31 +257,83 @@ def carregar(forcar: bool = False) -> dict[str, dict[str, pd.DataFrame]] | None:
     cfg = CFG["fontes"]["sellin"]
     meses, ignorados = por_mes()
     if ignorados:
-        log(f"sell-in: {len(ignorados)} arquivo(s) sem o mes no nome (<arquivo>_AAAAMM.xlsx) IGNORADO(S): {ignorados}", "aviso")
+        log(f"sell-in: {len(ignorados)} arquivo(s) fora do padrao do layout {'novo' if novo() else 'antigo'} IGNORADO(S): {ignorados}", "aviso")
     if not meses:
-        msg = f"sell-in: nenhum arquivo <arquivo>_AAAAMM.xlsx em {cfg['pasta']} — sell-in fora desta execucao."
+        msg = f"sell-in: nenhum arquivo do layout {'novo' if novo() else 'antigo'} em {pasta()} — sell-in fora desta execucao."
         if cfg.get("obrigatorio"):
             abortar(msg)
         log(msg, "aviso")
         return None
     out: dict[str, dict[str, pd.DataFrame]] = {}
+    if novo():
+        log(f"sell-in: layout NOVO (D-73) em {cfg['novo']['pasta']} — os arquivos do layout antigo seguem em {cfg['pasta']}, sem uso", "ok")
     for mes, arqs in meses.items():
-        exigidos = [k for k, a in cfg["arquivos"].items() if not a.get("so_mes_vigente")]
-        faltam = [cfg["arquivos"][k]["arquivo"] for k in exigidos if k not in arqs]
+        decl = _arquivos()
+        exigidos = [k for k, a in decl.items() if not a.get("so_mes_vigente")]
+        faltam = [decl[k].get("arquivo") or decl[k].get("padrao") for k in exigidos if k not in arqs]
         if faltam:
             abortar(f"sell-in {mes}: falta(m) {faltam} com o sufixo _{mes.replace('-', '')} (cada mes precisa de {exigidos}).")
         dados, _ = _carregar_pasta(mes, arqs, forcar)
-        for k in ("cliente", "faturado"):                      # a carteira pode trazer pedido de mes anterior: nao entra na conferencia
+        for k in ("faturado",) if novo() else ("cliente", "faturado"):                      # a carteira pode trazer pedido de mes anterior: nao entra na conferencia
             ms = sorted(dados[k]["ANO_MES"].dropna().unique()) if k in dados else []
             if ms and ms != [mes]:
                 abortar(f"sell-in: '{arqs[k].name}' tem dados do(s) mes(es) {ms}; o mes do nome (_{mes.replace('-', '')}) tem de ser o mes do conteudo.")
-        for k in cfg["arquivos"]:
+        for k in _arquivos():
             if k not in dados:
                 dados[k] = _vazio(k)
                 log(f"sell-in {mes}: sem arquivo de {k} — {k} vazio neste mes (D-60: so o mes vigente tem carteira)")
-        dados["_sem"] = [k for k in cfg["arquivos"] if k not in arqs]
+        dados["_sem"] = [k for k in _arquivos() if k not in arqs]
+        if novo():
+            dados = _montar_novo(mes, dados, arqs)
         out[mes] = dados
     return out
+
+
+def _montar_novo(mes: str, dados: dict, arqs: dict[str, Path]) -> dict:
+    """D-73: separa o LY (linhas próprias do faturado, datadas no ano anterior) e MONTA o `cliente` (1 linha por cliente: receita,
+    kg, LY, kg LY, carteira, kg da carteira) — o mesmo formato do layout antigo, sem orçado (vem das metas) e sem vendedor do BI."""
+    f = dados["faturado"]
+    tem_atual = f["RECEITA"].notna() | f["PESO"].notna()
+    tem_ly = f["RECEITA_LY"].notna() | f["PESO_LY"].notna()
+    duplas = f[tem_atual & tem_ly]
+    if len(duplas):
+        abortar(f"{arqs['faturado'].name}: {len(duplas)} linha(s) com receita do mes E LY na mesma linha — o layout novo traz o LY em "
+                "linhas proprias (D-73).")
+    ano = int(mes[:4])
+    ly = f[tem_ly].copy()
+    fat = f[~tem_ly].copy()
+    fora = ly[ly["DATA_FATURAMENTO"].dt.year != ano - 1]
+    if len(fora):
+        log(f"sell-in {mes}: {len(fora)} linha(s) de LY com data fora de {ano - 1} "
+            f"(ex.: {fora['DATA_FATURAMENTO'].dt.strftime('%d/%m/%Y').head(3).tolist()})", "aviso")
+    fora = fat[fat["DATA_FATURAMENTO"].dt.strftime("%Y-%m") != mes]
+    if len(fora):
+        abortar(f"{arqs['faturado'].name}: {len(fora)} linha(s) de faturado do mes com Data Faturamento fora de {mes} "
+                f"(ex.: {fora['DATA_FATURAMENTO'].dt.strftime('%d/%m/%Y').head(3).tolist()}).")
+    for c in ("RECEITA", "PESO"):
+        fat[c] = fat[c].fillna(0.0)
+    for c in ("RECEITA_LY", "PESO_LY"):
+        ly[c] = ly[c].fillna(0.0)
+    cart = dados["carteira"].copy()
+    for c in ("CARTEIRA", "PESO_CARTEIRA"):
+        cart[c] = cart[c].fillna(0.0)
+    partes = [fat.groupby("COD_CLIENTE")[["RECEITA", "PESO"]].sum(), ly.groupby("COD_CLIENTE")[["RECEITA_LY", "PESO_LY"]].sum(),
+              cart.groupby("COD_CLIENTE")[["CARTEIRA", "PESO_CARTEIRA"]].sum()]
+    cli = pd.concat(partes, axis=1).fillna(0.0).round(2)          # centavos: venda e devolução que se anulam dão 0, não 3e-14 (> 0)
+    cli.index.name = "COD_CLIENTE"
+    cli = cli.reset_index()
+    cli["COD_CLIENTE"] = cli["COD_CLIENTE"].astype("string")
+    cli.insert(0, "ANO_MES", mes)
+    cli["ORCADO"] = float("nan")                                          # D-52/D-73: o orçado vem só do arquivo de metas
+    for c in ("NOME_CLIENTE", "N4_BI", "COD_VENDEDOR"):
+        cli[c] = pd.Series(pd.NA, index=cli.index, dtype="string")
+    cli["ARQUIVO_ORIGEM"] = arqs["faturado"].name
+    dados.update({"faturado": fat.reset_index(drop=True), "faturado_ly": ly.reset_index(drop=True), "carteira": cart,
+                  "cliente": cli, "_layout": "novo"})
+    log(f"sell-in {mes}: faturado {len(fat):,} linhas R$ {fat['RECEITA'].sum():,.2f} / {fat['PESO'].sum():,.1f} kg | LY {len(ly):,} linhas "
+        f"R$ {ly['RECEITA_LY'].sum():,.2f} / {ly['PESO_LY'].sum():,.1f} kg | carteira R$ {cart['CARTEIRA'].sum():,.2f} / "
+        f"{cart['PESO_CARTEIRA'].sum():,.1f} kg | {len(cli):,} clientes", "ok")
+    return dados
 
 
 PEDIDOS_COLS = ["ANO_MES", "PEDIDO", "COD_CLIENTE", "NOME_CLIENTE", "DATA_EMISSAO", "SITUACAO", "VALOR_PEDIDO", "QTD_SOLICITADA", "ARQUIVO_ORIGEM"]
@@ -263,6 +377,8 @@ def pedidos_entrados(si: dict[str, dict[str, pd.DataFrame]] | None) -> tuple[pd.
 def conferir(si: dict[str, pd.DataFrame]) -> tuple[list[str], pd.DataFrame]:
     """Soma por cliente de cada detalhe (carteira, faturado) contra a coluna do arquivo `cliente`. Devolve os avisos e a lista
     de clientes com diferença (para a qualidade). Diferença não aborta: exports tirados em momentos diferentes divergem."""
+    if si.get("_layout") == "novo":                                   # D-73: o cliente é montado dos detalhes: nada a conferir
+        return [], pd.DataFrame(columns=["COD_CLIENTE", "CLIENTE", "DETALHE", "CONFERENCIA"])
     tol = float(CFG["validacao"]["tolerancia_reconciliacao"])
     cli = si["cliente"].set_index("COD_CLIENTE")
     avisos, difs = [], []
@@ -293,7 +409,9 @@ def cruzar(si: dict[str, pd.DataFrame], rota: pd.DataFrame, hier: pd.DataFrame |
     sem_bi = rota[~rota["COD_CLIENTE"].isin(set(cli["COD_CLIENTE"]))]
     j = rota[["COD_CLIENTE", "COD_VENDEDOR"]].merge(cli[["COD_CLIENTE", "COD_VENDEDOR", "N4_BI"]], on="COD_CLIENTE", suffixes=("_ROTA", "_BI"))
     div = j[j["COD_VENDEDOR_ROTA"].astype("string") != j["COD_VENDEDOR_BI"]]
-    vend_fora = sorted(set(cli["COD_VENDEDOR"]) - set(hier["N4_COD"].astype(str))) if hier is not None else []
+    if cli["COD_VENDEDOR"].isna().all():                                # D-73: o layout novo não traz o vendedor do BI
+        div = div.iloc[0:0]
+    vend_fora = sorted(set(cli["COD_VENDEDOR"].dropna()) - set(hier["N4_COD"].astype(str))) if hier is not None else []
     cols = ["COD_CLIENTE", "NOME_CLIENTE", "N4_BI", "ORCADO", "CARTEIRA", "RECEITA"]
     return {"clientes_bi": len(cli), "lojas_rota": len(R), "lojas_rota_no_bi": len(R & set(cli["COD_CLIENTE"])),
             "clientes_bi_fora_da_rota": len(fora), "receita_fora_da_rota": round(float(fora["RECEITA"].sum()), 2),

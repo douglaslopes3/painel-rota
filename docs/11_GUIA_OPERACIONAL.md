@@ -8,6 +8,7 @@ O que está marcado **A PREENCHER** depende de informação que só o Douglas te
 1. **Extrair do Mercanet**, sempre o mês corrente ACUMULADO (do dia 1 até hoje), nunca só o dia:
    - timeline de check-in/check-out → salvar como `bases/Mercanet/Mercanet_AAAA-MM.csv` (ex.: `Mercanet_2026-10.csv`), no lugar do arquivo do mesmo mês
    - ~~consulta de pedidos do canal Atacado (`bases/Pedidos/Pedidos_AAAA-MM.csv`)~~ **não precisa mais (D-71, 23/11/2026)**: o pedido vem do BI
+   - **D-73 (layout novo, `fontes.sellin.layout: novo`):** 2 exports em `bases/SellIn/Novas bases/`: `Faturado_AAAAMM.xlsx` (por mês, com receita, kg e LY) e `Carteira_AAAAMMDD.xlsx` (foto do dia; vale a mais recente). Filtro: o mesmo nos dois (ver P-23 sobre o Tipo mercado). O layout antigo, abaixo, só vale com `layout: antigo`.
    - sell-in no BI (D-42), os 3 exports em sequência, com o mesmo filtro, salvos em `bases/SellIn/` com o MÊS NO FIM DO NOME (D-60):
      `Projeto Rota_AAAAMM.xlsx`, `Projeto Rota Carteira_AAAAMM.xlsx` e `Proejto Rota Faturado_AAAAMM.xlsx` (ex.: `Projeto Rota_202610.xlsx`).
      Arquivo sem o mês no nome é ignorado. A carteira só existe no mês vigente (sem eles o painel sai, com aviso)

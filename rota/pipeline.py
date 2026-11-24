@@ -186,12 +186,14 @@ def _ingerir(forcar: bool) -> dict:
         if mt is not None:
             mm = mt[mt["ANO_MES"] == mes]
             if mm.empty:
-                L.log(f"sell-in {mes}: mes fora do arquivo de metas — o orcado vem do BI (D-44)", "aviso")
+                L.log(f"sell-in {mes}: mes fora do arquivo de metas — " + ("SEM orcado neste mes (o layout novo do BI nao traz orcado; D-73)"
+                      if sellin.novo() else "o orcado vem do BI (D-44)"), "aviso")
             else:
                 si_m["meta"] = mm[["COD_CLIENTE", "ORCADO"]].reset_index(drop=True)
-                av_m, dif_meta = metas.conferir_bi(mm, si_m["cliente"])
-                for a in av_m:
-                    L.log(f"sell-in {mes}: " + a, "aviso")
+                if not sellin.novo():                                  # D-73: o layout novo não traz o orçado do BI para conferir
+                    av_m, dif_meta = metas.conferir_bi(mm, si_m["cliente"])
+                    for a in av_m:
+                        L.log(f"sell-in {mes}: " + a, "aviso")
         rota_m = rota[rota["ANO_MES"] == mes]
         if not len(rota_m):
             L.log(f"sell-in {mes}: nao ha rota planejada desse mes — sell-in ignorado", "aviso")
@@ -199,7 +201,12 @@ def _ingerir(forcar: bool) -> dict:
         c = sellin.cruzar(si_m, rota_m, hier)
         c["_diferencas"] = difs
         c["_orcado_bi_x_metas"] = dif_meta
-        if "meta" in si_m:
+        if "meta" in si_m and sellin.novo():
+            lojas = set(rota_m["COD_CLIENTE"])
+            orc_m = float(si_m["meta"].loc[si_m["meta"]["COD_CLIENTE"].isin(lojas), "ORCADO"].sum())
+            c["orcado_lojas_rota_metas"] = round(orc_m, 2)
+            L.log(f"sell-in {mes}: orcado das lojas da rota = {orc_m:,.2f} pelo arquivo de metas (D-52/D-73)", "ok")
+        elif "meta" in si_m:
             lojas = set(rota_m["COD_CLIENTE"])
             orc_m = float(si_m["meta"].loc[si_m["meta"]["COD_CLIENTE"].isin(lojas), "ORCADO"].sum())
             orc_b = float(si_m["cliente"].loc[si_m["cliente"]["COD_CLIENTE"].isin(lojas), "ORCADO"].sum())
@@ -214,9 +221,10 @@ def _ingerir(forcar: bool) -> dict:
         if mes == mes_corrente:
             cruz = c
     if si and mes_corrente not in si:
-        L.log(f"sell-in: nao ha arquivos _{mes_corrente.replace('-', '')} em bases/SellIn (meses com sell-in: {list(si)}) — mes corrente sem sell-in", "aviso")
+        L.log(f"sell-in: nao ha arquivos _{mes_corrente.replace('-', '')} em {sellin.pasta()} (meses com sell-in: {list(si)}) — mes corrente sem sell-in", "aviso")
     elif si and "carteira" in si[mes_corrente].get("_sem", []):
-        L.log(f"sell-in {mes_corrente}: mes vigente SEM o arquivo de carteira (Projeto Rota Carteira_{mes_corrente.replace('-', '')}.xlsx) — carteira zerada no painel", "aviso")
+        nome = "Carteira_AAAAMMDD.xlsx" if sellin.novo() else f"Projeto Rota Carteira_{mes_corrente.replace('-', '')}.xlsx"
+        L.log(f"sell-in {mes_corrente}: mes vigente SEM o arquivo de carteira ({nome}) — carteira zerada no painel", "aviso")
     L.etapa_fim("ok", chaves=chaves, problemas_depara=len(problemas))
     return {"chaves": chaves, "problemas_depara": problemas, "sellin": {k: v for k, v in (cruz or {}).items() if not k.startswith("_")},
             "_sellin": cruz, "_si": si, "_bases_mes": _bases_por_mes(rota, ci), "_dados": (rota, ci, pd_, hier, cli)}
