@@ -318,12 +318,16 @@ function renderVendSel(){var sel=document.getElementById('selVendTop'),vs=vendDo
 function tabelaDe(escopo,dia){if(escopo!=='fx')return D.agg[escopo][dia];var sem=D.dias[dia].sem,fx=D.agg.fx[dia]||{};
   if(FXA===null||FXA===sem)return D.agg.sem[dia];if(fx[FXA])return fx[FXA];return D.agg.mes[dia];}
 function somar(escopo,dia,idx){var s={},t=tabelaDe(escopo,dia);D.cols.forEach(function(c){s[c]=0;});
-  idx.forEach(function(i){var r=t[i];D.cols.forEach(function(c,j){s[c]+=r[j];});});return s;}
+  idx.forEach(function(i){var r=t[i];D.cols.forEach(function(c,j){s[c]+=r[j];});});s._esc=escopo;return s;}
 function faixaLab(){var d=D.dias[DAY];if(ESC!=='fx'||FXA===null||FXA===d.sem)return d.sem||'';return FXA+' a '+d.sem;}
 function faixaIni(){var d=D.dias[DAY];if(ESC!=='fx'||FXA===null)return d.sem_ini;var i0=null;D.dias.forEach(function(x){if(x.sem===FXA&&i0===null)i0=x.sem_ini;});return i0||d.sem_ini;}
 function pesoFaixa(){var d=D.dias[DAY],S=D.meta.semanas||[],p=D.meta.sellin&&D.meta.sellin.pesos;if(!p||FXA===null)return d.peso_sem;var a=S.indexOf(FXA),b=S.indexOf(d.sem),t=0;for(var i=a;i<=b;i++)t+=p[S[i]]||0;return t;}
 /* D-54: visita = na semana planejada da loja (a semana da data da rota), em qualquer dia dela ate o dia selecionado */
-function derivar(s){s.NAO_ATENDIDAS=s.ROTEIRO-s.VISITADAS_NA_SEMANA;
+/* D-71: no dia mais recente, o faturado do MES (card, LY, tabela, grafico, pop-up, Excel) e o do export do BI, como a receita do KPI;
+   as visitas seguem ate o "dados ate". A semana nao muda */
+function fatExport(s){return cartHoje()&&s._esc==='mes';}
+function derivar(s){if(fatExport(s)){s.FATURADO_SI=s.FATURADO_FOTO_SI;s.LOJAS_FATURADAS_SI=s.LOJAS_FATURADAS_FOTO_SI;}
+  s.NAO_ATENDIDAS=s.ROTEIRO-s.VISITADAS_NA_SEMANA;
   s.P_VIS=pct(s.VISITADAS_NA_SEMANA,s.ROTEIRO);s.P_POS=pct(s.COM_PEDIDO,s.ROTEIRO);
   s.P_TEL=pct(s.TEL_COM_PEDIDO,s.TEL_ROTEIRO);s.T_LOJA=s.VISITAS_COM_PAR?s.MINUTOS_SOMA/s.VISITAS_COM_PAR:null;
   s.P_META=pct(s.FATURADO_SI,s.META_SI);s.P_ORC=pct(s.FATURADO_SI,s.ORCADO_SI);s.P_LOJ_FAT=pct(s.LOJAS_FATURADAS_SI,s.LOJAS_SI);s.P_LY=pct(s.FATURADO_SI,s.LY_SI);s.D_LY=s.P_LY===null?null:s.P_LY-100;
@@ -412,12 +416,12 @@ function cards(escopo){var s=derivar(somar(escopo,DAY,vendDaVisao())),d=D.dias[D
   if(temSi()&&(escopo==='sem'||escopo==='fx')&&temMeta()&&d.sem)
     h.push(hero((escopo==='fx'?'Faturado no período · ':'Faturado na semana · ')+esc(faixaLab()),brl(s.FATURADO_SI),s.META_SI?n1(s.P_META)+'% da meta '+(escopo==='fx'?'do período':'da semana')+' ('+brl(s.META_SI)+' = '+n1(pesoFaixa()).replace(',0','')+'% do orçado)':'sem orçado nas lojas',heroClsMeta(s.P_META),s.P_META));
   if(temSi()&&mes){
-    h.push(hero('Faturado no mês',brl(s.FATURADO_SI),s.ORCADO_SI?n1(s.P_ORC)+'% da meta do mês · faltam '+brl(Math.max(0,s.ORCADO_SI-s.FATURADO_SI)):'sem orçado nas lojas','neu',s.ORCADO_SI?s.P_ORC:null));
+    h.push(hero('Faturado no mês',brl(s.FATURADO_SI),(ch?'até '+esc(D.meta.sellin.ate)+' · ':'')+(s.ORCADO_SI?n1(s.P_ORC)+'% da meta do mês · faltam '+brl(Math.max(0,s.ORCADO_SI-s.FATURADO_SI)):'sem orçado nas lojas'),'neu',s.ORCADO_SI?s.P_ORC:null));
     h.push(hero('Carteira',ch?brl(s.CARTEIRA_SI):'—',!temCart()?'sem foto de carteira neste mês':ch?'pedidos em aberto em '+esc(D.meta.sellin.carteira_ate||D.meta.sellin.ate):'a carteira é a da data do export: aparece só no dia mais recente','neu'));}
   h.push(hero('Sem visita na semana',fut?'—':n0(s.NAO_ATENDIDAS)+' <small>/ '+n0(s.ROTEIRO)+'</small>',fut?'aguardando dados do dia':n0(s.VISITADAS_NA_SEMANA)+' visitadas na semana planejada ('+n1(s.P_VIS)+'%), lojas '+(escopo==='dia'?'do roteiro do dia':'com rota vencida'),'neu'));
   h.push(hero('Antecipadas',n0(s.FORA_ANTES_DA_SEMANA),'lojas visitadas antes da semana planejada (não contam como visita)','neu'));
   h.push(hero('Atrasadas',n0(s.FORA_DEPOIS_DA_SEMANA),'lojas visitadas depois da semana planejada (não contam como visita)','red'));
-  if(temSi()&&mes)h.push(hero('LY · mês inteiro',s.LY_SI?brl(s.LY_SI):'—',s.LY_SI?'mesmo mês do ano anterior · faturado até '+esc(labFim(d))+' = <b>'+n1(s.P_LY)+'%</b> do LY':'sem LY nas lojas','neu'));
+  if(temSi()&&mes)h.push(hero('LY · mês inteiro',s.LY_SI?brl(s.LY_SI):'—',s.LY_SI?'mesmo mês do ano anterior · faturado até '+(ch?esc(D.meta.sellin.ate):esc(labFim(d)))+' = <b>'+n1(s.P_LY)+'%</b> do LY':'sem LY nas lojas','neu'));
   return h.join('');}
 function ultimoDiaDaSemana(nome){var u=-1;D.dias.forEach(function(d,i){if(d.sem===nome&&!d.futuro)u=i;});
   if(u<0)D.dias.forEach(function(d,i){if(d.sem===nome&&u<0)u=i;});return u;}
@@ -452,7 +456,7 @@ function renderCharts(){var rows=linhas(ESC).sort(function(a,b){return b.ROTEIRO
   if(temSi()&&ESC!=='dia'){var meta=ESC==='mes'?{l:'Meta do mês (orçado)',f:function(r){return r.ORCADO_SI;}}:{l:ESC==='fx'?'Meta do período':'Meta da semana',f:function(r){return r.META_SI;}};
     var ser=[{l:meta.l,c:'c1',f:meta.f,fmt:k},{l:'Faturado (BI)',c:'c2',f:function(r){return r.FATURADO_SI;},fmt:k}];
     if(ESC==='mes'&&cartHoje())ser.push({l:'Carteira (BI)',c:'c4',f:function(r){return r.CARTEIRA_SI;},fmt:k});
-    h+=grafico(ESC==='mes'&&cartHoje()?'Meta × faturado × carteira':'Meta × faturado','R$ · '+per,ser,rows);}
+    h+=grafico(ESC==='mes'&&cartHoje()?'Meta × faturado × carteira':'Meta × faturado','R$ · '+(ESC==='mes'&&cartHoje()?'de 01/'+d.d.slice(5,7)+' até '+esc(D.meta.sellin.ate)+' (export do BI)':per),ser,rows);}
   el.innerHTML=h;}
 function renderCards(){var d=D.dias[DAY];
   document.getElementById('hCiclo').textContent='Dia '+d.n+' de '+D.dias.length+' do ciclo de '+D.meta.mes+' · '+d.lab+' ('+d.dow+')'+(D.meta.fechado?' · MÊS FECHADO':'')+(d.futuro?' · ainda sem dados: mostrando o planejado':'');
@@ -536,7 +540,7 @@ function linhaLoja(l,st){var m=MK[st.s],det=[];
     (l[5]?'':'<span class="tag tel">telefone</span>')+'</div><div class="sb">'+esc(l[2])+(l[1]?' · cód. '+l[0]:'')+'</div><div class="sb">'+det.join(' &nbsp;|&nbsp; ')+'</div></div></div>';}
 
 /* ---------- lojas do roteiro do mes (D-47, aba 3) ---------- */
-function lojaMes(l){var dm=D.dias[DAY].df,d=D.dias[l[4]],venc=l[4]<=DAY,vis=l[6].filter(function(v){return v[0]<=dm;}),peds=l[7].filter(function(p){return p[0]<=dm;}),fat=(l[8]||[]).filter(function(f){return f[0]<=dm;});
+function lojaMes(l){var dm=D.dias[DAY].df,d=D.dias[l[4]],venc=l[4]<=DAY,vis=l[6].filter(function(v){return v[0]<=dm;}),peds=l[7].filter(function(p){return p[0]<=dm;}),fat=(l[8]||[]).filter(function(f){return cartHoje()||f[0]<=dm;});   /* D-71: no dia mais recente, o faturado do mes inteiro ate o export */
   var vp=peds.reduce(function(a,p){return a+p[1];},0),vf=fat.reduce(function(a,f){return a+f[1];},0);
   /* D-54: situacao = 0 sem atendimento · 1 fora da semana · 2 atendida na semana · 3 por vir. Telefone: pelo pedido na semana da rota */
   var ev=l[5]?vis:peds,sem=ev.filter(function(v){return naSemana(l,v,dm);}).length>0,fora=!sem&&ev.length>0;
@@ -564,7 +568,7 @@ function lojasOrdenadas(temTel){var rows=lojasDoMes(),cols=lcolsAtivas(temTel),c
   rows.sort(function(a,b){var x=cs.f(a),y=cs.f(b);if(typeof x==='string'||typeof y==='string')return String(x||'').localeCompare(String(y||''),'pt-BR')*SORT2.dir;return (x-y)*SORT2.dir||String(a.l[1]||'').localeCompare(String(b.l[1]||''),'pt-BR');});
   return {rows:rows,cols:cols};}
 function renderLojasMes(){var d=D.dias[DAY],vis=vendDaVisao();
-  document.getElementById('lojMesTitulo').textContent='· situação até '+labFim(d)+(d.df===d.dm?' ('+d.dow+')':'');
+  document.getElementById('lojMesTitulo').textContent='· situação até '+labFim(d)+(d.df===d.dm?' ('+d.dow+')':'')+(cartHoje()?' · faturado e carteira até '+D.meta.sellin.ate:'');
   document.getElementById('lojCriterio').innerHTML='<b>Rota vencida</b> = a data de rota da loja é até <b>'+d.lab+'</b>, o dia selecionado (mude o dia no seletor do topo para mover a linha de corte). '+
     'Dentro das vencidas: <b>atendida na semana</b> = visita em qualquer dia da semana da rota da loja (S1 a S4), até '+d.lab+' (loja de telefone: pedido nessa semana, pela data do pedido no BI); <b>fora da semana</b> = visitada no mês, mas só fora da semana da rota (não conta como visita); <b>sem atendimento</b> = nenhuma visita no mês. <b>Por vir</b> = data de rota depois de '+d.lab+'. Clique numa coluna para ordenar.';
   var temTel=D.lojas.some(function(l){return vis.indexOf(l[3])>=0&&!l[5];});document.getElementById('canalBox2').style.display=temTel?'':'none';
@@ -667,6 +671,7 @@ function abaResumo(s,esc_){var R=[['Roteiro (lojas presenciais com rota no perí
   if(temSi()&&esc_!=='dia'){R.push(['Faturado no período · sell-in BI (R$)',s.FATURADO_SI,'brl']);
     if(esc_==='mes'){R.push(['Meta do mês (orçado) (R$)',s.ORCADO_SI,'brl'],['% realizado da meta do mês',s.P_ORC,'pct']);if(temMeta())R.push(['% da meta até a data (ritmo dos pesos)',s.P_META,'pct']);
       R.push(['LY: mesmo mês do ano anterior, mês inteiro (R$)',s.LY_SI,'brl'],['Faturado até a data ÷ LY do mês inteiro',s.P_LY,'pct']);
+      if(cartHoje())R.push(['Faturado do mês: até o export do BI',D.meta.sellin.ate,'txt']);
       R.push(['Lojas faturadas no mês',s.LOJAS_FATURADAS_SI,'int'],['Lojas da rota (presencial e telefone)',s.LOJAS_SI,'int'],['% lojas faturadas',s.P_LOJ_FAT,'pct']);
       if(cartHoje())R.push(['Carteira (R$)',s.CARTEIRA_SI,'brl'],['% do orçado com carteira',s.P_ORC_CART,'pct']);
       R.push(['Receita líquida: faturado + carteira (R$)',s.RECEITA,'brl'],['% da meta do mês (faturado + carteira)',s.P_REC,'pct'],

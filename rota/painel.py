@@ -262,6 +262,12 @@ def validar(J: dict, P: dict, dv: pd.DataFrame, visao: dict) -> None:
         cards, lista = sum(v[C["CARTEIRA_SI"]] for v in J["agg"]["mes"][-1]), sum(l[11] for l in J["lojas"])   # D-71: carteira da aba Lojas = card
         if abs(cards - lista) > 0.01 * len(J["lojas"]) + 0.05:
             raise PainelInvalido(f"'{rot}': carteira nos cards ({cards:,.2f}) diferente da lista de lojas ({lista:,.2f}).")
+        passados = [i for i, d in enumerate(J["dias"]) if not d["futuro"]]       # D-71: no dia mais recente, o faturado do mes vem do export
+        if passados:
+            cards = sum(v[C["FATURADO_FOTO_SI"]] for v in J["agg"]["mes"][passados[-1]])
+            lista = sum(f[1] for l in J["lojas"] for f in l[8])
+            if abs(cards - lista) > 0.01 * len(J["lojas"]) + 0.05:
+                raise PainelInvalido(f"'{rot}': faturado ate o export nos cards ({cards:,.2f}) diferente da lista de lojas ({lista:,.2f}).")
 
 
 _META_COMUM = ("visao", "nome", "nivel", "criterio_pedido", "faixas", "situacoes_excluidas", "dias_que_nao_contam",

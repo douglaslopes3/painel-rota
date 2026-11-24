@@ -472,6 +472,24 @@ def test_p22_dia_de_rota_mais_recente_vai_ate_os_dados_sem_passar_da_semana():
         painel.validar(J, P1, DV, V_HEAD)
 
 
+def test_d71_faturado_ate_o_export_dos_cards_bate_com_a_lista_de_lojas():
+    """D-71: no dia mais recente a tela usa o faturado do mes ate o export (FATURADO_FOTO_SI) nos cards e na aba Lojas (lista inteira
+    da loja). Dados ate 07/10 com faturado em 08/10: a foto leva o 08/10; uma loja com faturado a mais na lista e acusada."""
+    P = _com_cfg("calendario", "semana", "faixa_do_mes", lambda: painel.preparar(M, L, T("2026-10-07"), SI))
+    J = painel.montar(P, DV, V_HEAD, "x")
+    painel.validar(J, P, DV, V_HEAD)
+    C = {c: i for i, c in enumerate(J["cols"])}
+    assert sum(v[C["FATURADO_FOTO_SI"]] for v in J["agg"]["mes"][1]) == 70          # 50 - 10 (08/10) + 30; a loja 99 nao e da rota
+    assert sum(v[C["FATURADO_SI"]] for v in J["agg"]["mes"][1]) == 80              # ate o "dados ate" (07/10): sem a devolucao de 08/10
+    next(l for l in J["lojas"] if l[8])[8].append([31, 500.0])
+    try:
+        painel.validar(J, P, DV, V_HEAD)
+    except painel.PainelInvalido as e:
+        assert "export" in str(e)
+    else:
+        raise AssertionError("faturado da lista de lojas diferente do card passou na validacao")
+
+
 def test_d66_data_da_carteira_vem_do_export_nao_do_faturado():
     """D-66: o card da carteira mostra a foto do export (ultima Data Pedido); sem data na carteira, fica vazio e a tela usa a do faturado."""
     cart = SI["carteira"].assign(DATA_PEDIDO=T("2026-11-03"))
