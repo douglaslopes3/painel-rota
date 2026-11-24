@@ -191,6 +191,18 @@ def _montar(nome: str, n4: list[tuple], base_extra=(), rota_extra=()):
     return estrutura.montar(dep, _base(n4, base_extra), _rota_de(n4, rota_extra))
 
 
+def test_depara_minimo_so_codigo_n4_e_login():
+    """24/11/2026 (Douglas): o de-para precisa so do codigo N4 e do login; NOME MERCANET e ENCERRADA EM sao opcionais."""
+    a = TMP / "h_min.xlsx"
+    pd.DataFrame({"(N4) CÓDIGO VEND./RCA": [101, 127], "LOGIN MERCANET": ["FSILVA", None]}).to_excel(a, sheet_name="Hierarquia", index=False)
+    dep, x = estrutura.ler_arquivo(a)
+    assert (x["posicoes"], x["com_login"], x["encerradas"]) == (2, 1, 0)
+    assert dep["NOME_MERCANET"].isna().all() and list(dep["LOGIN_MERCANET"].fillna("-")) == ["FSILVA", "-"]
+    sem_login = TMP / "h_sem_login.xlsx"
+    pd.DataFrame({"(N4) CÓDIGO VEND./RCA": [101], "NOME MERCANET": ["Fulano"]}).to_excel(sem_login, sheet_name="Hierarquia", index=False)
+    assert aborta(estrutura.ler_arquivo, sem_login)                               # o login continua obrigatorio
+
+
 def test_hierarquia_cabecalho_com_quebra_e_visoes_derivadas():
     """D-49: o de-para so traz N4 -> login (cabecalho com quebra); a cadeia e os nomes vem da base comum."""
     dep, x = estrutura.ler_arquivo(_hier("h_ok.xlsx", H_OK))

@@ -83,8 +83,8 @@ fontes:
     colunas:
       N4_COD: ["(N4) CÓDIGO VEND./RCA"]
       LOGIN_MERCANET: ["LOGIN MERCANET", "LOGIN MERCATNET"]   # a 2ª grafia é a do arquivo de 17/09/2026
-      NOME_MERCANET: ["NOME MERCANET"]
-    colunas_opcionais:
+    colunas_opcionais:              # entram se existirem; ausentes ficam vazias
+      NOME_MERCANET: ["NOME MERCANET"]   # 24/11/2026 (Douglas): opcional — só conferência humana, não entra em cálculo nem na tela
       ENCERRADA_EM: ["ENCERRADA EM"]
 
   # D-49 (02/10/2026, decisoes 14/15 do Douglas): hierarquia oficial comum ao DN e ao Gerencial. Vale a Hierarquia_AAAAMMDD.xlsx
