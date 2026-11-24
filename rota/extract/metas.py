@@ -6,8 +6,8 @@ Antes vinha do `Receita Líquida Orçamento` do export do BI (D-44). Medido em 0
 duas fontes são iguais (diferença máxima R$ 0,0003), mas o export filtra pelo vendedor da Hierarquia e deixa de fora as
 12 lojas da rota cujo N4 na base é outro (D-49) — R$ 145.410,53 de meta em set/26 que o painel mostrava como zero.
 
-Formato: 1 linha por CLIENTE × CATEGORIA × PERÍODO × TIPO DE META, valor em `Valor`. Daqui só sai a meta em R$ por
-cliente × mês (soma das categorias). Regras iguais às do leitor do Gerencial, para os dois painéis não divergirem:
+Formato: 1 linha por CLIENTE × CATEGORIA × PERÍODO × TIPO DE META, valor em `Valor`. P-21: sai a meta em R$ e em kg por cliente × categoria × mês (antes, só a meta em R$ por
+cliente × mês). Regras iguais às do leitor do Gerencial, para os dois painéis não divergirem:
 a competência vem do CONTEÚDO (`Período`: data, serial do Excel ou texto AAAA-MM), nunca do nome; o mesmo mês em dois
 arquivos ABORTA; tipo de meta fora de `fontes.metas.tipos_meta` ABORTA; chave repetida, valor ou período vazio ABORTA;
 a soma por mês depois de agrupar tem de bater com a soma bruta das linhas. Meta negativa entra como vem.
@@ -89,13 +89,21 @@ def ler_arquivo(arq: Path) -> tuple[pd.DataFrame, dict]:
     if r.empty:
         abortar(f"{arq.name}: nenhuma linha de meta em R$ (META_RECEITA).")
     gabarito = {am: float(v) for am, v in r.groupby("ANO_MES")["VALOR"].sum().items()}
-    meta = r.groupby(["ANO_MES", "COD_CLIENTE"], as_index=False)["VALOR"].sum().rename(columns={"VALOR": "ORCADO"})
-    for am, v in meta.groupby("ANO_MES")["ORCADO"].sum().items():
-        if abs(v - gabarito[am]) > 0.01:
-            abortar(f"{arq.name}: meta {am} agrupada ({v:,.2f}) difere da soma bruta do arquivo ({gabarito[am]:,.2f}).")
+    gab_kg = {am: float(v) for am, v in out[out["METRICA"] == "META_PESO_KG"].groupby("ANO_MES")["VALOR"].sum().items()}
+    # P-21 (24/11/2026): 1 linha por mês × cliente × CATEGORIA, com a meta em R$ (ORCADO) e em kg (ORCADO_KG); quem só quer o R$ do
+    # cliente soma as categorias. Preço do budget = soma do R$ ÷ soma do kg, em cada nível (nunca média de preços)
+    meta = (out[out["METRICA"].isin(["META_RECEITA", "META_PESO_KG"])]
+            .pivot_table(index=["ANO_MES", "COD_CLIENTE", "CATEGORIA"], columns="METRICA", values="VALOR", aggfunc="sum")
+            .reindex(columns=["META_RECEITA", "META_PESO_KG"]).fillna(0.0)
+            .rename(columns={"META_RECEITA": "ORCADO", "META_PESO_KG": "ORCADO_KG"}).reset_index())
+    meta.columns.name = None
+    for col, gab in (("ORCADO", gabarito), ("ORCADO_KG", gab_kg)):
+        for am, v in meta.groupby("ANO_MES")[col].sum().items():
+            if abs(v - gab.get(am, 0.0)) > 0.01:
+                abortar(f"{arq.name}: meta {col} {am} agrupada ({v:,.2f}) difere da soma bruta do arquivo ({gab.get(am, 0.0):,.2f}).")
     meta["ARQUIVO_ORIGEM"] = arq.name
-    return meta.astype({"ANO_MES": "string", "COD_CLIENTE": "string"}), {"meses": sorted(gabarito), "gabarito": gabarito,
-                                                                         "linhas": int(len(out)), "clientes": int(meta["COD_CLIENTE"].nunique())}
+    return meta.astype({"ANO_MES": "string", "COD_CLIENTE": "string", "CATEGORIA": "string"}), {
+        "meses": sorted(gabarito), "gabarito": gabarito, "gabarito_kg": gab_kg, "linhas": int(len(out)), "clientes": int(meta["COD_CLIENTE"].nunique())}
 
 
 def carregar(forcar: bool = False) -> tuple[pd.DataFrame | None, dict]:
@@ -122,7 +130,7 @@ def carregar(forcar: bool = False) -> tuple[pd.DataFrame | None, dict]:
 def conferir_bi(meta_mes: pd.DataFrame, cli_bi: pd.DataFrame, tolerancia: float = 0.01) -> tuple[list[str], pd.DataFrame]:
     """Só MEDE: orçado do export do BI × meta do arquivo, nos clientes do export. Diferença vira aviso + lista (não aborta)."""
     j = (cli_bi[["COD_CLIENTE", "ORCADO"]].groupby("COD_CLIENTE")["ORCADO"].sum().rename("ORCADO_BI").to_frame()
-         .join(meta_mes.set_index("COD_CLIENTE")["ORCADO"].rename("META_ARQUIVO"), how="left").fillna(0.0))
+         .join(meta_mes.groupby("COD_CLIENTE")["ORCADO"].sum().rename("META_ARQUIVO"), how="left").fillna(0.0))   # P-21: meta por categoria
     dif = j[(j["ORCADO_BI"] - j["META_ARQUIVO"]).abs() > tolerancia]
     avisos = []
     if len(dif):

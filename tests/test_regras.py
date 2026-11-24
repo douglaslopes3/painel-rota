@@ -617,6 +617,24 @@ def test_d70_painel_do_vendedor_so_leva_as_lojas_dele_e_soma_o_supervisor():
     assert painel.conferir_niveis(tot, [V_SUP, V_TEL, V_HEAD]) == []                     # sem N4 entre as visões, nada muda (os 9 de antes)
 
 
+
+def test_p21_categorias_por_vendedor_somam_receita_kg_carteira_e_meta_sem_perder_categoria_vazia():
+    L = pd.DataFrame({"COD_CLIENTE": ["1", "2", "3"], "COD_VENDEDOR": ["101", "101", "102"]})
+    dt = pd.to_datetime
+    si = {"faturado": pd.DataFrame({"COD_CLIENTE": ["1", "1", "2", "3", "9", "1"], "CATEGORIA": ["BALA", "BALA", None, "GOMAS", "BALA", "BALA"],
+                                    "DATA_FATURAMENTO": dt(["2026-11-03", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-05", "2026-10-30"]),
+                                    "RECEITA": [10.0, 5.0, 7.0, 20.0, 99.0, 50.0], "PESO": [1.0, 0.5, 0.7, 2.0, 9.9, 5.0]}),
+          "carteira": pd.DataFrame({"COD_CLIENTE": ["1", "3"], "CATEGORIA": ["GOMAS", "GOMAS"], "CARTEIRA": [30.0, 6.0], "PESO_CARTEIRA": [2.0, 0.5]}),
+          "meta": pd.DataFrame({"COD_CLIENTE": ["1", "2", "3"], "CATEGORIA": ["BALA", "BALA", "GOMAS"], "ORCADO": [100.0, 50.0, 80.0], "ORCADO_KG": [8.0, 4.0, 6.0]})}
+    cat = painel._por_categoria(L, si, "2026-11")
+    assert cat["nomes"] == ["BALA", "GOMAS", "Sem categoria"]                              # categoria vazia nao some (nem o valor dela)
+    J = painel._cat_da_visao(cat, {"101": 0, "102": 1})
+    assert sorted(J["fat"][0]) == [[0, 3, 15.0, 1.5], [2, 4, 7.0, 0.7]]                     # mesmo dia e categoria somados; outubro e loja 9 fora
+    assert J["fat"][1] == [[1, 5, 20.0, 2.0]] and J["cart"][0] == [[1, 30.0, 2.0]] and J["cart"][1] == [[1, 6.0, 0.5]]
+    assert J["orc"][0] == [[0, 150.0, 12.0]] and J["orc"][1] == [[1, 80.0, 6.0]]           # preco do budget BALA = 150 / 12 = 12,50
+    assert painel._cat_da_visao(cat, {"102": 0})["fat"] == [[[1, 5, 20.0, 2.0]]]           # recorte da visao (D-05): so o vendedor dela
+    assert painel._por_categoria(L, {**si, "faturado": si["faturado"].drop(columns="PESO")}, "2026-11") is None   # layout antigo: sem kg
+
 if __name__ == "__main__":
     testes =[(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     falhas = 0

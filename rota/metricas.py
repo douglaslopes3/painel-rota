@@ -163,7 +163,8 @@ def diario_vendedor(L: pd.DataFrame, fv: pd.DataFrame, fp: pd.DataFrame) -> pd.D
 
 SELLIN_COLS = ["LOJAS_SI", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI", "LOJAS_FATURADAS_SI", "LY_SI",
                "POSITIVADAS_SI", "LOJAS_LY_SI", "META_POSITIVACAO_SI",                                   # D-71: positivação da base ativa
-               "FATURADO_FOTO_SI", "LOJAS_FATURADAS_FOTO_SI"]                                            # D-71: faturado da foto da carteira
+               "FATURADO_FOTO_SI", "LOJAS_FATURADAS_FOTO_SI",                                            # D-71: faturado da foto da carteira
+               "PESO_SI", "PESO_FOTO_SI", "PESO_CARTEIRA_SI", "ORCADO_KG_SI", "META_KG_SI"]              # P-21: volume (kg) e meta de kg
 
 
 def sellin(L: pd.DataFrame, si: dict | None, dias, meta_pct: float, com_carteira: bool, por: str = "COD_VENDEDOR") -> pd.DataFrame:
@@ -179,11 +180,16 @@ def sellin(L: pd.DataFrame, si: dict | None, dias, meta_pct: float, com_carteira
     dias = pd.to_datetime(list(dias))
     # D-52: o orçado vem do arquivo de metas compartilhado ("meta", posto pelo pipeline) quando o mês está nele; senão, do BI
     orc = si["meta"] if "meta" in si else si["cliente"]
-    cli = orc[["COD_CLIENTE", "ORCADO"]].merge(donos, on="COD_CLIENTE")                       # a loja é do vendedor da ROTA
-    fat = si["faturado"].loc[si["faturado"]["DATA_FATURAMENTO"].isin(dias), ["COD_CLIENTE", "RECEITA"]].merge(donos, on="COD_CLIENTE")
+    cli = orc[["COD_CLIENTE", "ORCADO"] + (["ORCADO_KG"] if "ORCADO_KG" in orc else [])].merge(donos, on="COD_CLIENTE")   # a loja é do vendedor da ROTA
+    tem_kg = "PESO" in si["faturado"]                                                           # P-21: kg só no layout novo (D-73)
+    fat = si["faturado"].loc[si["faturado"]["DATA_FATURAMENTO"].isin(dias), ["COD_CLIENTE", "RECEITA"] + (["PESO"] if tem_kg else [])].merge(donos, on="COD_CLIENTE")
     por_loja = fat.groupby([por, "COD_CLIENTE"])["RECEITA"].sum()
     out = base.join(cli.groupby(por)["ORCADO"].sum().rename("ORCADO_SI"))
     out["META_SI"] = out["ORCADO_SI"] * float(meta_pct) / 100
+    # P-21 · volume: meta de kg do mês (arquivo de metas) e a do período pelo mesmo ritmo dos pesos da meta em R$
+    out = out.join(cli.groupby(por)["ORCADO_KG"].sum().rename("ORCADO_KG_SI") if "ORCADO_KG" in cli else pd.Series(dtype=float, name="ORCADO_KG_SI"))
+    out["META_KG_SI"] = out["ORCADO_KG_SI"].fillna(0.0) * float(meta_pct) / 100
+    out = out.join(fat.groupby(por)["PESO"].sum().rename("PESO_SI") if tem_kg else pd.Series(dtype=float, name="PESO_SI"))
     out = out.join(fat.groupby(por)["RECEITA"].sum().rename("FATURADO_SI"))
     out = out.join(si["carteira"][["COD_CLIENTE", "CARTEIRA"]].merge(donos, on="COD_CLIENTE").groupby(por)["CARTEIRA"].sum().rename("CARTEIRA_SI") if com_carteira
                    else pd.Series(dtype=float, name="CARTEIRA_SI"))
@@ -196,12 +202,19 @@ def sellin(L: pd.DataFrame, si: dict | None, dias, meta_pct: float, com_carteira
         foto = si["faturado"][["COD_CLIENTE", "RECEITA"]].merge(donos, on="COD_CLIENTE")
         foto_loja = foto.groupby("COD_CLIENTE")["RECEITA"].sum()
         out = out.join(foto.groupby(por)["RECEITA"].sum().rename("FATURADO_FOTO_SI"))
+        if tem_kg:                                                                             # P-21: kg da mesma foto e da carteira
+            out = out.join(si["faturado"][["COD_CLIENTE", "PESO"]].merge(donos, on="COD_CLIENTE").groupby(por)["PESO"].sum().rename("PESO_FOTO_SI"))
+        if "PESO_CARTEIRA" in si["carteira"]:
+            out = out.join(si["carteira"][["COD_CLIENTE", "PESO_CARTEIRA"]].merge(donos, on="COD_CLIENTE").groupby(por)["PESO_CARTEIRA"].sum().rename("PESO_CARTEIRA_SI"))
         fat_foto = set(foto_loja[foto_loja > 0].index)
         out = out.join(donos[donos["COD_CLIENTE"].isin(fat_foto)].groupby(por).size().rename("LOJAS_FATURADAS_FOTO_SI"))
         c = si["carteira"].groupby("COD_CLIENTE")["CARTEIRA"].sum()
         pos = fat_foto | set(c[c > 0].index)
     else:
         out["FATURADO_FOTO_SI"], out["LOJAS_FATURADAS_FOTO_SI"] = 0.0, 0
+    for c in ("PESO_FOTO_SI", "PESO_CARTEIRA_SI"):
+        if c not in out:
+            out[c] = 0.0
     out = out.join(donos[donos["COD_CLIENTE"].isin(pos)].groupby(por).size().rename("POSITIVADAS_SI"))
     if "RECEITA_LY" in si["cliente"]:
         ly = si["cliente"][["COD_CLIENTE", "RECEITA_LY"]].merge(donos, on="COD_CLIENTE")

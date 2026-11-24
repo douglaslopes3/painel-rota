@@ -501,13 +501,16 @@ def _metas(nome: str, linhas: list[tuple]) -> Path:
     return a
 
 
-def test_d52_metas_somam_categorias_por_cliente_e_mes_e_ignoram_o_volume():
+def test_d52_p21_metas_em_reais_e_kg_por_cliente_categoria_e_mes():
+    """P-21: 1 linha por mes × cliente × categoria com a meta em R$ (ORCADO) e em kg (ORCADO_KG); a soma por cliente = a da D-52."""
     set26, out26 = pd.Timestamp("2026-09-01"), pd.Timestamp("2026-10-01")
     df, x = metas.ler_arquivo(_metas("m_ok.xlsx", [
         (1001, "GOMAS", set26, "VALOR (R$)", 100.0), (1001, "BALA", set26, "VALOR (R$)", -10.0),
         (1001, "GOMAS", set26, "VOLUME (KG)", 5.0), (1002, "GOMAS", out26, "VALOR (R$)", 7.5)]))
-    assert df[["ANO_MES", "COD_CLIENTE", "ORCADO"]].values.tolist() == [["2026-09", "1001", 90.0], ["2026-10", "1002", 7.5]]
-    assert x["gabarito"] == {"2026-09": 90.0, "2026-10": 7.5}
+    assert df[["ANO_MES", "COD_CLIENTE", "CATEGORIA", "ORCADO", "ORCADO_KG"]].values.tolist() == [
+        ["2026-09", "1001", "BALA", -10.0, 0.0], ["2026-09", "1001", "GOMAS", 100.0, 5.0], ["2026-10", "1002", "GOMAS", 7.5, 0.0]]
+    assert df.groupby(["ANO_MES", "COD_CLIENTE"])["ORCADO"].sum().tolist() == [90.0, 7.5]
+    assert x["gabarito"] == {"2026-09": 90.0, "2026-10": 7.5} and x["gabarito_kg"] == {"2026-09": 5.0}
     assert metas.ano_mes_periodo(pd.Series(["2026-11", "46266", None], dtype=object)).tolist()[:2] == ["2026-11", "2026-09"]
 
 

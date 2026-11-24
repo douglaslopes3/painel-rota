@@ -189,7 +189,7 @@ def _ingerir(forcar: bool) -> dict:
                 L.log(f"sell-in {mes}: mes fora do arquivo de metas — " + ("SEM orcado neste mes (o layout novo do BI nao traz orcado; D-73)"
                       if sellin.novo() else "o orcado vem do BI (D-44)"), "aviso")
             else:
-                si_m["meta"] = mm[["COD_CLIENTE", "ORCADO"]].reset_index(drop=True)
+                si_m["meta"] = mm[["COD_CLIENTE", "CATEGORIA", "ORCADO", "ORCADO_KG"]].reset_index(drop=True)   # P-21: R$ e kg por categoria
                 if not sellin.novo():                                  # D-73: o layout novo não traz o orçado do BI para conferir
                     av_m, dif_meta = metas.conferir_bi(mm, si_m["cliente"])
                     for a in av_m:

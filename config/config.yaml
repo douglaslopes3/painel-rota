@@ -318,6 +318,9 @@ painel:
   faixas_meta_sellin:               # D-44: cores do "% da meta até a data" do sell-in (>= verde, >= ambar, abaixo vermelho). D-71: também a da positivação
     verde: 100
     ambar: 80
+  faixas_preco_kg:                  # P-21 (24/11/2026, Douglas): cores do preço/kg realizado ÷ preço/kg do budget (metas R$ ÷ metas kg)
+    verde: 100
+    ambar: 97
   # D-71 (23/11/2026, Guilherme/Douglas): KPI "Positivação da base ativa" = lojas da rota com faturado OU carteira > 0 no mês (mês
   # fechado: só faturado). Meta = lojas da rota com faturado no MESMO MÊS do ano anterior (`Receita Líquida LY` > 0, mês inteiro:
   # o BI não traz LY por dia) × (1 + crescimento_pct/100).
