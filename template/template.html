@@ -418,11 +418,11 @@ function renderKpis(){var s=derivar(somar('mes',DAY,vendDaVisao())),d=D.dias[DAY
   if(temSi()){var ritmo=temMeta()&&d.sem&&s.META_SI,cartLab=esc(D.meta.sellin.carteira_ate||ate),cv=s.CARTEIRA_SI;
     var corMeta=' Cor: % da meta do mês ('+D.meta.sellin.faixas.verde+'% ou mais verde, de '+D.meta.sellin.faixas.ambar+'% âmbar, abaixo vermelho).';
     var semCart=ch?'':(temCart()?' (carteira só no dia mais recente)':' (sem carteira no mês)');
-    h.push(kpi('Receita líquida',brl(s.RECEITA),s.ORCADO_SI?n1(s.P_REC)+'% da meta · '+brl(s.ORCADO_SI):'sem orçado nas lojas',
+    h.push((temKg()?clk:function(x){return x;})(kpi('Receita líquida',brl(s.RECEITA),s.ORCADO_SI?n1(s.P_REC)+'% da meta · '+brl(s.ORCADO_SI):'sem orçado nas lojas',
       nw('Faturado '+brl(s.FAT_REC))+(ch?' · '+nw('Carteira '+brl(cv)):semCart),
       s.ORCADO_SI?heroClsMeta(s.P_REC):'',s.ORCADO_SI?s.P_REC:null,
       'Receita líquida = faturado + carteira das lojas da rota. Faturado até '+fimFat+(ch?'; carteira = pedidos em aberto em '+(D.meta.sellin.carteira_ate||ate)+' (só no dia mais recente)':'')+
-      '. Meta = orçado do mês (arquivo de metas).'+(ritmo?' Ritmo: pelos pesos das semanas, até a '+d.sem+' o esperado é '+n1(d.peso_acum).replace(',0','')+'% do orçado: '+n1(s.P_REC_META)+'% do esperado.':'')+corMeta));
+      '. Meta = orçado do mês (arquivo de metas).'+(ritmo?' Ritmo: pelos pesos das semanas, até a '+d.sem+' o esperado é '+n1(d.peso_acum).replace(',0','')+'% do orçado: '+n1(s.P_REC_META)+'% do esperado.':'')+corMeta+(temKg()?' Clique para ver por categoria.':''))));
     if(temKg()){
       h.push(clk(kpi('Volume',n0(s.KG)+' <small>kg</small>',s.ORCADO_KG_SI?n1(s.P_KG)+'% da meta · '+n0(s.ORCADO_KG_SI)+' kg':'sem meta de kg nas lojas',
         nw('Faturado '+n0(s.KG_FAT)+(ch?'':' kg'))+(ch?' · '+nw('Carteira '+n0(s.PESO_CARTEIRA_SI)+' kg'):'')+(ch?'':semCart),
@@ -636,27 +636,27 @@ function catLinhas(){var idx=vendDaVisao(),d=D.dias[DAY],ch=cartHoje(),N=D.cat.n
     if(ch)D.cat.cart[i].forEach(function(x){T[x[0]][2]+=x[1];T[x[0]][3]+=x[2];});
     D.cat.orc[i].forEach(function(x){T[x[0]][4]+=x[1];T[x[0]][5]+=x[2];});});
   function lin(nome,t){var r={nome:nome,FR:t[0],FK:t[1],CR:t[2],CK:t[3],R:t[0]+t[2],K:t[1]+t[3],OR:t[4],OK:t[5]};
-    r.P=r.K?r.R/r.K:null;r.PF=r.FK?r.FR/r.FK:null;r.PC=ch&&r.CK?r.CR/r.CK:null;r.PB=r.OK?r.OR/r.OK:null;r.PP=r.P!==null&&r.PB?100*r.P/r.PB:null;r.PK=pct(r.K,r.OK);return r;}
+    r.P=r.K?r.R/r.K:null;r.PF=r.FK?r.FR/r.FK:null;r.PC=ch&&r.CK?r.CR/r.CK:null;r.PB=r.OK?r.OR/r.OK:null;r.PP=r.P!==null&&r.PB?100*r.P/r.PB:null;r.PK=pct(r.K,r.OK);r.PR=pct(r.R,r.OR);return r;}
   var tot=[0,0,0,0,0,0];T.forEach(function(t){for(var j=0;j<6;j++)tot[j]+=t[j];});
   var rows=N.map(function(n,j){return lin(n,T[j]);}).filter(function(r){return r.R||r.K||r.OR||r.OK;}).sort(function(a,b){return b.OR-a.OR||b.R-a.R;});
   return {rows:ordenarM(rows,function(r,k){return r[k];}),tot:lin('TOTAL',tot),ch:ch,per:'de 01/'+d.d.slice(5,7)+' até '+(ch?D.meta.sellin.ate:labFim(d))};}
 function abaCategorias(){var c=catLinhas();
-  return {nome:'Preço por kg',linhas:[cab(['Categoria','Faturado (R$)','Faturado (kg)','R$/kg faturado','Carteira (R$)','Carteira (kg)','R$/kg carteira','Faturado + carteira (R$)','Faturado + carteira (kg)','R$/kg faturado + carteira',
-    'Meta do mês (R$)','Meta do mês (kg)','R$/kg budget (meta R$ ÷ meta kg)','% do preço do budget','% da meta de kg'])].concat([c.tot].concat(c.rows).map(function(r){
+  return {nome:'Por categoria',linhas:[cab(['Categoria','Faturado (R$)','Faturado (kg)','R$/kg faturado','Carteira (R$)','Carteira (kg)','R$/kg carteira','Faturado + carteira (R$)','Faturado + carteira (kg)','R$/kg faturado + carteira',
+    'Meta do mês (R$)','Meta do mês (kg)','R$/kg budget (meta R$ ÷ meta kg)','% do preço do budget','% da meta de kg','% da meta R$'])].concat([c.tot].concat(c.rows).map(function(r){
     return [r.nome,{v:r.FR,f:'brl'},{v:r.FK,f:'num1'},{v:r.PF,f:'brl'},c.ch?{v:r.CR,f:'brl'}:'',c.ch?{v:r.CK,f:'num1'}:'',{v:r.PC,f:'brl'},{v:r.R,f:'brl'},{v:r.K,f:'num1'},{v:r.P,f:'brl'},
-      {v:r.OR,f:'brl'},{v:r.OK,f:'num1'},{v:r.PB,f:'brl'},{v:r.PP,f:'pct'},{v:r.PK,f:'pct'}];}))};}
+      {v:r.OR,f:'brl'},{v:r.OK,f:'num1'},{v:r.PB,f:'brl'},{v:r.PP,f:'pct'},{v:r.PK,f:'pct'},{v:r.PR,f:'pct'}];}))};}
 function abrirCategorias(){DET='cat';var c=catLinhas(),s=derivar(somar('mes',DAY,vendDaVisao())),t=c.tot,fc=c.ch?'faturado + carteira':'faturado';
   var quem=VEND>=0?D.vend[VEND].nome:(SUP>=0?D.sups[SUP].nome:D.meta.nome),sub=VEND>=0?'1 vendedor':vendDaVisao().length+' vendedores';
-  var h='<div class="mhead"><div><h3>Preço e volume por categoria · '+esc(quem)+'</h3><div class="dim">'+sub+' · período: '+c.per+' · '+fc+' · budget = meta R$ ÷ meta kg do mês</div></div><div style="margin-left:auto;display:flex;gap:6px"><div class="pill dl" data-exp="pdf"><svg class="ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>PDF</div><div class="pill dl" data-exp="xlsx"><svg class="ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>Excel</div><button class="mx" style="margin-left:0" data-fechar="1">×</button></div></div>';
-  DETX={nome:'Preço por kg · '+quem,per:c.per,s:s,esc:'mes',sub:sub,tab:null,aba:abaCategorias()};
+  var h='<div class="mhead"><div><h3>Receita, volume e preço por categoria · '+esc(quem)+'</h3><div class="dim">'+sub+' · período: '+c.per+' · '+fc+' · budget = meta R$ ÷ meta kg do mês</div></div><div style="margin-left:auto;display:flex;gap:6px"><div class="pill dl" data-exp="pdf"><svg class="ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>PDF</div><div class="pill dl" data-exp="xlsx"><svg class="ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>Excel</div><button class="mx" style="margin-left:0" data-fechar="1">×</button></div></div>';
+  DETX={nome:'Por categoria · '+quem,per:c.per,s:s,esc:'mes',sub:sub,tab:null,aba:abaCategorias()};
   h+='<div class="kgrid" style="grid-template-columns:repeat(4,minmax(0,1fr))">'+kg('Receita · '+fc,brl(t.R),t.OR?n1(pct(t.R,t.OR))+'% da meta':'')+kg('Volume · '+fc,n0(t.K)+' kg',t.OK?n1(t.PK)+'% da meta de kg':'')+
     kg('Preço por kg',rs2(t.P),t.PP===null?'':n1(t.PP)+'% do budget')+kg('Preço do budget',rs2(t.PB),t.OK?n0(t.OK)+' kg na meta':'')+'</div>';
   var pc=function(v){return v===null?'<span class="dim">—</span>':rs2(v);},pp=function(v,f){return '<td class="'+f(v)+'">'+(v===null?'<span class="dim">—</span>':n1(v)+'%')+'</td>';};
-  var tr=function(r,b){var o=b?'<b>':'',f=b?'</b>':'';return '<tr'+(b?' class="tot"':'')+'><td class="l">'+o+esc(r.nome)+f+'</td><td>'+brl(r.R)+'</td><td>'+n0(r.K)+'</td><td>'+o+pc(r.P)+f+'</td><td>'+pc(r.PF)+'</td>'+(c.ch?'<td>'+pc(r.PC)+'</td>':'')+
+  var tr=function(r,b){var o=b?'<b>':'',f=b?'</b>':'';return '<tr'+(b?' class="tot"':'')+'><td class="l">'+o+esc(r.nome)+f+'</td><td>'+brl(r.R)+'</td><td>'+brl(r.OR)+'</td>'+pp(r.PR,clsMeta)+'<td>'+n0(r.K)+'</td><td>'+o+pc(r.P)+f+'</td><td>'+pc(r.PF)+'</td>'+(c.ch?'<td>'+pc(r.PC)+'</td>':'')+
     '<td>'+pc(r.PB)+'</td>'+pp(r.PP,clsPreco)+'<td>'+n0(r.OK)+'</td>'+pp(r.PK,clsMeta)+'</tr>';};
-  h+='<h4>Por categoria · '+n0(c.rows.length)+'</h4><div class="tw"><table><thead><tr>'+thM('nome','Categoria','l')+thM('R','Receita')+thM('K','Volume (kg)')+thM('P','R$/kg')+thM('PF','R$/kg só faturado')+(c.ch?thM('PC','R$/kg só carteira'):'')+
+  h+='<h4>Por categoria · '+n0(c.rows.length)+'</h4><div class="tw"><table><thead><tr>'+thM('nome','Categoria','l')+thM('R','Receita')+thM('OR','Meta (R$)')+thM('PR','% meta R$')+thM('K','Volume (kg)')+thM('P','R$/kg')+thM('PF','R$/kg só faturado')+(c.ch?thM('PC','R$/kg só carteira'):'')+
     thM('PB','R$/kg budget')+thM('PP','% do budget')+thM('OK','Meta (kg)')+thM('PK','% meta kg')+'</tr></thead><tbody>'+tr(t,1)+c.rows.map(function(r){return tr(r,0);}).join('')+'</tbody></table></div>'+
-    '<div class="dim" style="font-size:10.5px;margin-top:6px">Preço = receita ÷ kg em cada linha (o total não é a média dos preços). Cores do preço: '+D.meta.sellin.faixas_preco.verde+'% do budget ou mais verde, de '+D.meta.sellin.faixas_preco.ambar+'% âmbar, abaixo vermelho.</div>';
+    '<div class="dim" style="font-size:10.5px;margin-top:6px">Preço = receita ÷ kg em cada linha (o total não é a média dos preços). Cores do preço: '+D.meta.sellin.faixas_preco.verde+'% do budget ou mais verde, de '+D.meta.sellin.faixas_preco.ambar+'% âmbar, abaixo vermelho. Cores das metas (R$ e kg): '+D.meta.sellin.faixas.verde+'% ou mais verde, de '+D.meta.sellin.faixas.ambar+'% âmbar.</div>';
   document.getElementById('mbox').innerHTML=h;document.getElementById('modal').className='on';}
 function abrirDetalhe(det){if(det==='cat')return abrirCategorias();DET=det;var tipo=det.split(':')[0],i=+det.split(':')[1],d=D.dias[DAY],idx=tipo==='v'?[i]:D.vend.map(function(v,j){return v.sup===i?j:-1;}).filter(function(j){return j>=0;});
   var s=derivar(somar(ESC,DAY,idx)),nome=tipo==='v'?D.vend[i].nome:D.sups[i].nome,per={dia:'somente '+d.lab,sem:(d.sem?d.sem+' · ':'')+'de '+d.sem_ini+' até '+labFim(d),fx:faixaLab()+' · de '+faixaIni()+' até '+labFim(d),mes:'de 01/'+d.d.slice(5,7)+' até '+labFim(d)}[ESC];
