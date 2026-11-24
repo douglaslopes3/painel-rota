@@ -56,7 +56,7 @@ input[type=search]{min-width:240px;font-weight:400;color:var(--tx)}
 .hero.grn .val{color:var(--pos)}.hero.amb .val{color:var(--atn)}.hero.red .val{color:var(--neg)}.hero.neu .val{color:var(--tx)}
 .hero .bar{height:4px;border-radius:3px;background:var(--linha);overflow:hidden;margin-top:8px}
 .hero .bar i{display:block;height:100%;border-radius:3px;background:var(--dori-roxo)}
-.hero.clk{cursor:pointer}.hero.clk:hover{border-color:var(--dori-roxo)}
+.hero.clk{cursor:pointer}.hero.clk .lab::after{content:'  ›';font-size:12px;color:var(--dori-roxo)}.hero.clk:hover{border-color:var(--dori-roxo)}
 .hero.grn .bar i{background:var(--pos-fill)}.hero.amb .bar i{background:var(--atn-fill)}.hero.red .bar i{background:var(--neg-fill)}
 .cards:not(.sec)>.hero:first-child:not(.grn):not(.amb):not(.red):not(.neu){background:linear-gradient(90deg,var(--dori-roxo-esc),var(--dori-roxo));border-color:transparent}
 .cards:not(.sec)>.hero:first-child:not(.grn):not(.amb):not(.red):not(.neu) .lab,
@@ -405,32 +405,43 @@ function renderTop(){var m=D.meta;
 function hero(lab,val,det,c,bar){return '<div class="hero'+(c?' '+c:'')+'"><div class="lab">'+lab+'</div><div class="val'+(String(val).indexOf('R$')===0?' brl':'')+'">'+val+'</div><div class="det">'+det+'</div>'+
   (bar===undefined||bar===null?'':'<div class="bar"><i style="width:'+Math.max(0,Math.min(100,bar))+'%"></i></div>')+'</div>';}
 /* D-71 (23/11/2026, Guilherme/Douglas): os KPIs principais ficam no topo e mostram SEMPRE o mes acumulado ate o dia selecionado
-   (nao mudam com o periodo). Ordem: receita liquida, preco por kg e volume (P-21, clique abre por categoria), cumprimento do
-   roteiro, positivacao da base ativa. Nada de pedido do Mercanet. */
-function clk(h){return h.replace('<div class="hero','<div data-det="cat" title="Clique para ver por categoria" class="hero clk');}
-function kpi(lab,val,meta,det,c,bar){return '<div class="hero'+(c?' '+c:'')+'"><div class="lab">'+lab+'</div><div class="val'+(String(val).indexOf('R$')===0?' brl':'')+'">'+val+'</div>'+
-  (meta?'<div class="meta">'+meta+'</div>':'')+'<div class="det">'+det+'</div>'+(bar===undefined||bar===null?'':'<div class="bar"><i style="width:'+Math.max(0,Math.min(100,bar))+'%"></i></div>')+'</div>';}
-function renderKpis(){var s=derivar(somar('mes',DAY,vendDaVisao())),d=D.dias[DAY],h=[],ch=cartHoje();
-  document.getElementById('tipKpi').textContent=D.meta.mes+' · acumulado de 01/'+d.d.slice(5,7)+' até '+labFim(d)+(ch?' (receita e positivação: faturado e carteira do BI até '+D.meta.sellin.ate+')':'')+' · não mudam com o período';
-  if(temSi()){var ritmo=temMeta()&&d.sem&&s.META_SI;
-    h.push(kpi('Receita líquida · faturado + carteira',brl(s.RECEITA),s.ORCADO_SI?n1(s.P_REC)+'% da meta do mês ('+brl(s.ORCADO_SI)+')':'sem orçado nas lojas',
-      'faturado até '+(ch?esc(D.meta.sellin.ate):labFim(d))+' '+brl(s.FAT_REC)+' · '+(ch?'carteira '+brl(s.CARTEIRA_SI)+' (em aberto em '+esc(D.meta.sellin.carteira_ate||D.meta.sellin.ate)+')':(temCart()?'carteira só no dia mais recente':'sem carteira neste mês'))+
-      (ritmo?' · pelo ritmo dos pesos, até a '+esc(d.sem)+' o esperado é '+n1(d.peso_acum).replace(',0','')+'% do orçado: <b>'+n1(s.P_REC_META)+'%</b> do esperado':''),
-      ritmo?heroClsMeta(s.P_REC_META):'',s.ORCADO_SI?s.P_REC:null));
-    if(temKg()){var fc=ch?'faturado + carteira':'faturado';
-      h.push(clk(kpi('Preço por kg · '+fc,rs2(s.PRECO),s.PRECO_BUD?n1(s.P_PRECO)+'% do budget ('+rs2(s.PRECO_BUD)+'/kg)':'sem meta de kg nas lojas',
-        'só faturado '+rs2(s.PRECO_FAT)+(ch?' · só carteira '+rs2(s.PRECO_CART):'')+' · budget = meta R$ ÷ meta kg do mês · clique para ver por categoria',
-        heroClsPreco(s.P_PRECO),s.P_PRECO)));
-      h.push(clk(kpi('Volume · '+fc,n0(s.KG)+' <small>kg</small>',s.ORCADO_KG_SI?n1(s.P_KG)+'% da meta de kg do mês ('+n0(s.ORCADO_KG_SI)+' kg)':'sem meta de kg nas lojas',
-        'faturado '+n0(s.KG_FAT)+' kg'+(ch?' · carteira '+n0(s.PESO_CARTEIRA_SI)+' kg':'')+
-        (ritmo&&s.META_KG_SI?' · pelo ritmo dos pesos, até a '+esc(d.sem)+' o esperado é '+n0(s.META_KG_SI)+' kg: <b>'+n1(s.P_KG_META)+'%</b> do esperado':'')+' · clique para ver por categoria',
-        ritmo&&s.META_KG_SI?heroClsMeta(s.P_KG_META):'',s.ORCADO_KG_SI?s.P_KG:null)));}}
-  h.push(kpi('Cumprimento do roteiro',s.ROTEIRO?n1(s.P_VIS)+'%':'—',n0(s.VISITADAS_NA_SEMANA)+' de '+n0(s.ROTEIRO)+' lojas com rota vencida visitadas na semana planejada',
-    n0(s.NAO_ATENDIDAS)+' sem visita na semana'+(s.TEL_ROTEIRO?' · telefone: '+n0(s.TEL_COM_PEDIDO)+' de '+n0(s.TEL_ROTEIRO)+' com pedido no mês':''),heroCls(s.P_VIS),s.P_VIS));
-  if(temSi())h.push(kpi('Positivação da base ativa',n0(s.POSIT)+' <small>/ '+n0(s.META_POSITIVACAO_SI)+'</small>',s.META_POSITIVACAO_SI?n1(s.P_POSIT)+'% da meta do mês':'sem LY nas lojas',
-    'lojas da rota com '+(ch?'faturado ou carteira':'faturado')+': '+n0(s.FAT_LOJ)+' faturadas'+(ch?' + '+n0(s.POSIT-s.FAT_LOJ)+' só com carteira':'')+
-    ' · meta = '+n0(s.LOJAS_LY_SI)+' lojas com faturado no mesmo mês do ano anterior (mês inteiro) + '+String(D.meta.sellin.crescimento_positivacao).replace('.',',')+'%',
-    s.META_POSITIVACAO_SI?heroClsMeta(s.P_POSIT):'',s.P_POSIT));
+   (nao mudam com o periodo). Volume e preco por kg (P-21): clique abre por categoria. Ordem e textos: ver renderKpis.
+   Nada de pedido do Mercanet. */
+function nw(t){return '<span style="white-space:nowrap">'+t+'</span>';}
+function clk(h){return h.replace('<div class="hero','<div data-det="cat" class="hero clk');}
+/* 24/11/2026 (Douglas): textos do card enxutos (meta + 1 ou 2 linhas curtas); a regra completa fica no tooltip (passar o mouse) */
+function kpi(lab,val,meta,det,c,bar,tip){return '<div class="hero'+(c?' '+c:'')+'"'+(tip?' title="'+esc(tip)+'"':'')+'><div class="lab">'+lab+'</div><div class="val'+(String(val).indexOf('R$')===0?' brl':'')+'">'+val+'</div>'+
+  (meta?'<div class="meta">'+meta+'</div>':'')+(det?'<div class="det">'+det+'</div>':'')+(bar===undefined||bar===null?'':'<div class="bar"><i style="width:'+Math.max(0,Math.min(100,bar))+'%"></i></div>')+'</div>';}
+/* ordem (24/11/2026, Douglas): receita liquida, volume, preco por kg, positivacao da base ativa, cumprimento do roteiro */
+function renderKpis(){var s=derivar(somar('mes',DAY,vendDaVisao())),d=D.dias[DAY],h=[],ch=cartHoje(),ate=temSi()?D.meta.sellin.ate:'',fimFat=ch?ate:labFim(d);
+  document.getElementById('tipKpi').textContent=D.meta.mes+' · acumulado de 01/'+d.d.slice(5,7)+' até '+labFim(d)+(ch?' · faturado e carteira do BI até '+ate:'')+' · não mudam com o período · passe o mouse no card para ver a regra';
+  if(temSi()){var ritmo=temMeta()&&d.sem&&s.META_SI,cartLab=esc(D.meta.sellin.carteira_ate||ate),cv=s.CARTEIRA_SI;
+    var semCart=ch?'':(temCart()?' (carteira só no dia mais recente)':' (sem carteira no mês)');
+    var linRitmo=function(p){return ritmo&&p!==null?'<br>Ritmo até a '+esc(d.sem)+': <b>'+n1(p)+'%</b> do esperado':'';};
+    h.push(kpi('Receita líquida',brl(s.RECEITA),s.ORCADO_SI?n1(s.P_REC)+'% da meta · '+brl(s.ORCADO_SI):'sem orçado nas lojas',
+      nw('Faturado '+brl(s.FAT_REC))+(ch?' · '+nw('Carteira '+brl(cv)):semCart)+linRitmo(s.P_REC_META),
+      ritmo?heroClsMeta(s.P_REC_META):'',s.ORCADO_SI?s.P_REC:null,
+      'Receita líquida = faturado + carteira das lojas da rota. Faturado até '+fimFat+(ch?'; carteira = pedidos em aberto em '+(D.meta.sellin.carteira_ate||ate)+' (só no dia mais recente)':'')+
+      '. Meta = orçado do mês (arquivo de metas).'+(ritmo?' Ritmo: pelos pesos das semanas, até a '+d.sem+' o esperado é '+n1(d.peso_acum).replace(',0','')+'% do orçado.':'')));
+    if(temKg()){
+      h.push(clk(kpi('Volume',n0(s.KG)+' <small>kg</small>',s.ORCADO_KG_SI?n1(s.P_KG)+'% da meta · '+n0(s.ORCADO_KG_SI)+' kg':'sem meta de kg nas lojas',
+        nw('Faturado '+n0(s.KG_FAT)+(ch?'':' kg'))+(ch?' · '+nw('Carteira '+n0(s.PESO_CARTEIRA_SI)+' kg'):'')+(ch?'':semCart)+linRitmo(s.META_KG_SI?s.P_KG_META:null),
+        ritmo&&s.META_KG_SI?heroClsMeta(s.P_KG_META):'',s.ORCADO_KG_SI?s.P_KG:null,
+        'Volume = kg do faturado'+(ch?' + kg da carteira':'')+' das lojas da rota, no mesmo recorte da receita. Meta = meta de kg do mês (arquivo de metas).'+
+        (ritmo&&s.META_KG_SI?' Ritmo: até a '+d.sem+' o esperado é '+n0(s.META_KG_SI)+' kg.':'')+' Clique para ver por categoria.')));
+      h.push(clk(kpi('Preço por kg',rs2(s.PRECO),s.PRECO_BUD?n1(s.P_PRECO)+'% do budget · '+rs2(s.PRECO_BUD):'sem meta de kg nas lojas',
+        nw('Faturado '+rs2(s.PRECO_FAT))+(ch?' · '+nw('Carteira '+rs2(s.PRECO_CART)):''),
+        heroClsPreco(s.P_PRECO),s.P_PRECO,
+        'Preço por kg = receita ÷ kg ('+(ch?'faturado + carteira':'faturado')+'), nunca média de preços. Budget = meta R$ ÷ meta kg do mês. Cores: '+
+        D.meta.sellin.faixas_preco.verde+'% do budget ou mais verde, de '+D.meta.sellin.faixas_preco.ambar+'% âmbar, abaixo vermelho. Clique para ver por categoria.')));}
+    h.push(kpi('Positivação da base ativa',n0(s.POSIT)+' <small>/ '+n0(s.META_POSITIVACAO_SI)+'</small>',s.META_POSITIVACAO_SI?n1(s.P_POSIT)+'% da meta':'sem LY nas lojas',
+      n0(s.FAT_LOJ)+' faturadas'+(ch?' + '+n0(s.POSIT-s.FAT_LOJ)+' só com carteira':''),
+      s.META_POSITIVACAO_SI?heroClsMeta(s.P_POSIT):'',s.P_POSIT,
+      'Lojas da rota com '+(ch?'faturado ou carteira':'faturado')+' no mês. Meta = '+n0(s.LOJAS_LY_SI)+' lojas com faturado no mesmo mês do ano anterior (mês inteiro) + '+
+      String(D.meta.sellin.crescimento_positivacao).replace('.',',')+'%.'));}
+  h.push(kpi('Cumprimento do roteiro',s.ROTEIRO?n1(s.P_VIS)+'%':'—',n0(s.VISITADAS_NA_SEMANA)+' de '+n0(s.ROTEIRO)+' lojas',
+    n0(s.NAO_ATENDIDAS)+' sem visita na semana'+(s.TEL_ROTEIRO?'<br>Telefone: '+n0(s.TEL_COM_PEDIDO)+' de '+n0(s.TEL_ROTEIRO)+' com pedido':''),heroCls(s.P_VIS),s.P_VIS,
+    'Lojas presenciais com rota vencida visitadas na semana planejada ÷ lojas com rota vencida.'+(s.TEL_ROTEIRO?' Telefone: lojas de atendimento por telefone com pedido no mês.':'')));
   document.getElementById('kpis').innerHTML=h.join('');}
 /* linha de baixo (D-71): segue o periodo, com menos destaque. Faturado · Carteira · Sem visita · Antecipadas · Atrasadas (vermelho) · LY */
 function cards(escopo){var s=derivar(somar(escopo,DAY,vendDaVisao())),d=D.dias[DAY],fut=d.futuro,h=[],mes=escopo==='mes',ch=cartHoje();
