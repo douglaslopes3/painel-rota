@@ -88,3 +88,28 @@ dado nem rodapé, chave repetida ou arquivo truncado abortam. `COD_CLIENTE` sem 
 Valores em Receita Líquida (não é o `Valor total do pedido` do Mercanet). O pedido do BI não casa com o do Mercanet: ligação só por cliente.
 D-45: a raiz de `bases/SellIn/` é o mês corrente; cada subpasta `AAAA-MM` é um mês fechado (os mesmos 3 arquivos, filtrados naquele mês);
 `carregar()` devolve `{mês: {cliente, carteira, faturado}}`.
+
+**Layout novo (D-73, em uso desde 24/11/2026, `fontes.sellin.layout: novo`)** — 2 exports em `bases/SellIn/Novas bases/`; o layout antigo
+acima segue lido com `layout: antigo`.
+
+| Arquivo | Grão (chave) | Colunas no staging |
+|---|---|---|
+| `Faturado_AAAAMM.xlsx` | pedido × data de faturamento × categoria × material (`PEDIDO`, `DATA_FATURAMENTO`, `CATEGORIA`, `MATERIAL`) | `ANO_MES`, `PEDIDO`, `DATA_PEDIDO`, `DATA_FATURAMENTO`, `COD_CLIENTE`, `CATEGORIA`, `MATERIAL`, `RECEITA`, `PESO` (kg); o LY vem em linhas PRÓPRIAS, datadas no ano anterior, com `RECEITA_LY` e `PESO_LY` (separadas em `faturado_ly`) |
+| `Carteira_AAAAMMDD.xlsx` | pedido em aberto × categoria × material (`PEDIDO`, `CATEGORIA`, `MATERIAL`) | `ANO_MES`, `PEDIDO`, `DATA_PEDIDO`, `COD_CLIENTE`, `CATEGORIA`, `MATERIAL`, `CARTEIRA`, `PESO_CARTEIRA` (kg); vale a foto mais recente do mês |
+
+O `cliente` (1 linha por cliente: `RECEITA`, `PESO`, `RECEITA_LY`, `PESO_LY`, `CARTEIRA`, `PESO_CARTEIRA`, centavos arredondados) é montado
+desses dois; `ORCADO` vem só do arquivo de metas. "Preço Médio" do BI não é lido: preço = receita ÷ kg em cada nível.
+
+## Metas (`metas.py`) — D-52, P-21
+
+`../../bases compartilhadas/Metas_*.xlsx` (hoje `Metas_FY'27.xlsx`), o mesmo do Gerencial. Linha = cliente × categoria × período × tipo de
+meta. Sai 1 linha por `ANO_MES` × `COD_CLIENTE` × `CATEGORIA` com `ORCADO` (meta em R$, tipo `META_RECEITA`) e `ORCADO_KG` (meta em kg, tipo
+`META_PESO_KG`); a soma de cada uma por mês tem de bater com a soma bruta do arquivo. Mesmo mês em dois arquivos, tipo fora de
+`fontes.metas.tipos_meta`, chave repetida ou campo vazio abortam.
+
+## Payload do painel: colunas de kg e bloco `cat` (D-74)
+
+`agg` ganhou `PESO_SI` (kg faturado no período), `PESO_FOTO_SI` (kg faturado do mês até o export), `PESO_CARTEIRA_SI`, `ORCADO_KG_SI`
+(meta de kg do mês) e `META_KG_SI` (meta de kg até a data pelos pesos). Cada mês leva `cat`: `nomes` (categorias) e, por vendedor na ordem
+de `vend`, `fat` = `[categoria, dia, receita, kg]`, `cart` e `orc` = `[categoria, receita, kg]`. A validação exige que as categorias somem
+os cards (R$ e kg do faturado, da carteira e da meta).
