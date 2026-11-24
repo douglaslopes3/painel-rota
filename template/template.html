@@ -417,18 +417,17 @@ function renderKpis(){var s=derivar(somar('mes',DAY,vendDaVisao())),d=D.dias[DAY
   document.getElementById('tipKpi').textContent=D.meta.mes+' · acumulado de 01/'+d.d.slice(5,7)+' até '+labFim(d)+(ch?' · faturado e carteira do BI até '+ate:'')+' · não mudam com o período · passe o mouse no card para ver a regra';
   if(temSi()){var ritmo=temMeta()&&d.sem&&s.META_SI,cartLab=esc(D.meta.sellin.carteira_ate||ate),cv=s.CARTEIRA_SI;
     var semCart=ch?'':(temCart()?' (carteira só no dia mais recente)':' (sem carteira no mês)');
-    var linRitmo=function(p){return ritmo&&p!==null?'<br>Ritmo até a '+esc(d.sem)+': <b>'+n1(p)+'%</b> do esperado':'';};
     h.push(kpi('Receita líquida',brl(s.RECEITA),s.ORCADO_SI?n1(s.P_REC)+'% da meta · '+brl(s.ORCADO_SI):'sem orçado nas lojas',
-      nw('Faturado '+brl(s.FAT_REC))+(ch?' · '+nw('Carteira '+brl(cv)):semCart)+linRitmo(s.P_REC_META),
+      nw('Faturado '+brl(s.FAT_REC))+(ch?' · '+nw('Carteira '+brl(cv)):semCart),
       ritmo?heroClsMeta(s.P_REC_META):'',s.ORCADO_SI?s.P_REC:null,
       'Receita líquida = faturado + carteira das lojas da rota. Faturado até '+fimFat+(ch?'; carteira = pedidos em aberto em '+(D.meta.sellin.carteira_ate||ate)+' (só no dia mais recente)':'')+
-      '. Meta = orçado do mês (arquivo de metas).'+(ritmo?' Ritmo: pelos pesos das semanas, até a '+d.sem+' o esperado é '+n1(d.peso_acum).replace(',0','')+'% do orçado.':'')));
+      '. Meta = orçado do mês (arquivo de metas).'+(ritmo?' Ritmo: pelos pesos das semanas, até a '+d.sem+' o esperado é '+n1(d.peso_acum).replace(',0','')+'% do orçado: '+n1(s.P_REC_META)+'% do esperado (a cor do card segue o ritmo).':'')));
     if(temKg()){
       h.push(clk(kpi('Volume',n0(s.KG)+' <small>kg</small>',s.ORCADO_KG_SI?n1(s.P_KG)+'% da meta · '+n0(s.ORCADO_KG_SI)+' kg':'sem meta de kg nas lojas',
-        nw('Faturado '+n0(s.KG_FAT)+(ch?'':' kg'))+(ch?' · '+nw('Carteira '+n0(s.PESO_CARTEIRA_SI)+' kg'):'')+(ch?'':semCart)+linRitmo(s.META_KG_SI?s.P_KG_META:null),
+        nw('Faturado '+n0(s.KG_FAT)+(ch?'':' kg'))+(ch?' · '+nw('Carteira '+n0(s.PESO_CARTEIRA_SI)+' kg'):'')+(ch?'':semCart),
         ritmo&&s.META_KG_SI?heroClsMeta(s.P_KG_META):'',s.ORCADO_KG_SI?s.P_KG:null,
         'Volume = kg do faturado'+(ch?' + kg da carteira':'')+' das lojas da rota, no mesmo recorte da receita. Meta = meta de kg do mês (arquivo de metas).'+
-        (ritmo&&s.META_KG_SI?' Ritmo: até a '+d.sem+' o esperado é '+n0(s.META_KG_SI)+' kg.':'')+' Clique para ver por categoria.')));
+        (ritmo&&s.META_KG_SI?' Ritmo: até a '+d.sem+' o esperado é '+n0(s.META_KG_SI)+' kg: '+n1(s.P_KG_META)+'% do esperado (a cor do card segue o ritmo).':'')+' Clique para ver por categoria.')));
       h.push(clk(kpi('Preço por kg',rs2(s.PRECO),s.PRECO_BUD?n1(s.P_PRECO)+'% do budget · '+rs2(s.PRECO_BUD):'sem meta de kg nas lojas',
         nw('Faturado '+rs2(s.PRECO_FAT))+(ch?' · '+nw('Carteira '+rs2(s.PRECO_CART)):''),
         heroClsPreco(s.P_PRECO),s.P_PRECO,
