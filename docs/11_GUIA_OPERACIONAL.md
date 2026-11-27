@@ -105,6 +105,8 @@ No painel, o seletor "Mês" mostra o mês em andamento e os últimos 12 meses fe
 | Quantos meses fechados ficam no painel | `painel.meses_fechados` (12). O período em que a tabela abre: `painel.periodo_inicial` (mes) |
 | Uma regra de negócio | editar a lista no config (`regras.*`), rodar os testes, registrar a decisão em `docs/10_DECISOES.md` |
 | Vendedor novo no Projeto Rota | incluir o nome dele no filtro `Nome Vendedor Novo (N4)` dos 3 exports do BI, além do de-para |
+| Carteira de meses seguintes (D-78) | o "Ano mês" da carteira é a previsão de faturamento: no mês só entra a com previsão até ele; a de depois aparece com selo (ex.: **Dez**) e fica fora da receita. O log mostra os dois valores (linha `carteira com previsao de faturamento ate ...`). Para voltar a somar tudo: `fontes.sellin.carteira_pela_previsao: false` |
+| "Dados até" é de ontem mesmo rodando hoje | normal: check-ins e faturado do BI vão até o último dia completo; só a carteira é a foto do dia (o cabeçalho mostra as duas datas, D-78). Dia de rota de hoje aparece "aguardando dados", com os KPIs do último dia com dados |
 | Nome de loja errado | corrigir na origem (cadastro do BI) e baixar nova `Estrutura de Clientes_AAAAMMDD.xlsx` (D-51) |
 
 Testes (rodar depois de qualquer mudança de regra ou de código):

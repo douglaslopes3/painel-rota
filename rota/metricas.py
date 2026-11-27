@@ -55,6 +55,11 @@ def kpis(L: pd.DataFrame, fv: pd.DataFrame, fp: pd.DataFrame, dias, por: str | N
     D-54 · VISITADAS_NA_SEMANA = lojas com visita em qualquer dia da SEMANA PLANEJADA (a semana da data da rota), até o último
     dia do período; FORA_DA_SEMANA = lojas visitadas no período num dia fora da semana planejada delas (cada loja conta 1 vez).
     D-67 · FORA_ANTES_DA_SEMANA (antecipada) e FORA_DEPOIS_DA_SEMANA (atrasada) = as duas partes do fora da semana.
+    D-76 · situação ÚNICA de cada loja do roteiro (presencial), que soma o ROTEIRO: visita na semana planejada até o fim do período
+    -> VISITADAS_NA_SEMANA (prevalece); senão o 1º check-in do mês até o fim do período decide: antes do início da semana planejada
+    -> ANTECIPADAS_ROTEIRO, depois do fim -> FORA_DEPOIS_DA_SEMANA (atrasada); nenhum check-in -> SEM_ATENDIMENTO.
+    ANTECIPADAS_FUTURAS = lojas com rota DEPOIS do período visitadas no período antes da semana planejada delas (não são roteiro);
+    FORA_ANTES_DA_SEMANA = ANTECIPADAS_ROTEIRO + ANTECIPADAS_FUTURAS (o total que o painel mostra). FORA_DA_SEMANA segue como na D-54.
 
     `criterio` (padrão: `regras.pedido.criterio`, D-25) decide o que é "com pedido" e "contato":
       mes    -> a loja tem pedido válido NO MÊS até o último dia do período; "visitada" (visita + pedido, sem contato) = visita
@@ -101,15 +106,26 @@ def kpis(L: pd.DataFrame, fv: pd.DataFrame, fp: pd.DataFrame, dias, por: str | N
     # D-54 · fora da semana: loja (com controle de visita) visitada, dentro do período, num dia fora da semana planejada dela
     fs = vs[~vs["_NA_SEMANA"] & vs["CONTROLA_VISITA"] & vs["DATA"].isin(dias)]
     ks = fs[["ANO_MES", "COD_CLIENTE", "_G"]].drop_duplicates().groupby("_G").size().rename("FORA_DA_SEMANA")
-    # D-67 · o fora da semana em duas partes: ANTECIPADA = visita antes do início da semana planejada; ATRASADA = depois do fim dela.
-    # Cada loja conta 1 vez em cada parte; loja com visita antes E depois entra nas duas (por isso antes + depois >= FORA_DA_SEMANA)
-    ka = fs[fs["DATA"] < fs["SEMANA_INICIO"]][["ANO_MES", "COD_CLIENTE", "_G"]].drop_duplicates().groupby("_G").size().rename("FORA_ANTES_DA_SEMANA")
-    kd = fs[fs["DATA"] > fs["SEMANA_FIM"]][["ANO_MES", "COD_CLIENTE", "_G"]].drop_duplicates().groupby("_G").size().rename("FORA_DEPOIS_DA_SEMANA")
+    # D-76 (revê a D-67) · cada loja do roteiro numa situação só. Visita na semana prevalece; sem ela, o 1º check-in do mês até o fim
+    # do período decide entre antecipada e atrasada; sem check-in nenhum = sem atendimento. Soma: ROTEIRO = VISITADAS_NA_SEMANA +
+    # ANTECIPADAS_ROTEIRO + FORA_DEPOIS_DA_SEMANA + SEM_ATENDIMENTO (conferido no pipeline e no painel)
+    prim = vs[vs["DATA"] <= ate].groupby(["ANO_MES", "COD_CLIENTE"])["DATA"].min().rename("_PRIM").reset_index()
+    R = pres.merge(prim, on=["ANO_MES", "COD_CLIENTE"], how="left")
+    R["_ANT"] = ~R["_VSEM"] & R["_PRIM"].notna() & (R["_PRIM"] < R["SEMANA_INICIO"])
+    R["_ATR"] = ~R["_VSEM"] & R["_PRIM"].notna() & (R["_PRIM"] > R["SEMANA_FIM"])
+    R["_SAT"] = R["_PRIM"].isna()
+    kr = R.groupby("_G").agg(ANTECIPADAS_ROTEIRO=("_ANT", "sum"), FORA_DEPOIS_DA_SEMANA=("_ATR", "sum"), SEM_ATENDIMENTO=("_SAT", "sum"))
+    # antecipadas de semanas que ainda não venceram: loja com rota DEPOIS do período (no mês do período), visitada no período antes
+    # da semana planejada dela. Conta no total de antecipadas, mas não é roteiro (some sozinha quando o mês fecha)
+    fut = vs[vs["CONTROLA_VISITA"] & vs["DATA"].isin(dias) & (vs["DATA"] < vs["SEMANA_INICIO"]) & (vs["ANO_MES"] == ate.strftime("%Y-%m"))]
+    fut = fut.merge(L[["ANO_MES", "COD_CLIENTE", "DATA_ROTA"]], on=["ANO_MES", "COD_CLIENTE"])
+    kfu = fut[fut["DATA_ROTA"] > ate][["ANO_MES", "COD_CLIENTE", "_G"]].drop_duplicates().groupby("_G").size().rename("ANTECIPADAS_FUTURAS")
 
-    out = pd.concat([k, kt, kf, ks, ka, kd], axis=1).fillna(0)
+    out = pd.concat([k, kt, kf, ks, kr, kfu], axis=1).fillna(0)
     for c in out.columns:
         if "VALOR" not in c and "QTD" not in c:
             out[c] = out[c].astype(int)
+    out["FORA_ANTES_DA_SEMANA"] = out["ANTECIPADAS_ROTEIRO"] + out["ANTECIPADAS_FUTURAS"]     # D-76: o total de antecipadas do painel
     out["NAO_ATENDIDAS"] = out["ROTEIRO"] - out["VISITADAS_NO_DIA"]
     out["TOTAL_VISITADAS"] = out["VISITADAS_NO_DIA"] + out["FORA_DO_ROTEIRO"]
     out["PCT_VISITA_NO_DIA"] = (100 * out["VISITADAS_NO_DIA"] / out["ROTEIRO"]).where(out["ROTEIRO"] > 0)

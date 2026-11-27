@@ -168,6 +168,11 @@ fontes:
             "Receita Líquida Carteira Total": CARTEIRA
             "Peso Carteira Total": PESO_CARTEIRA
           valores: [CARTEIRA, PESO_CARTEIRA]
+    # D-78 (26/11/2026, Douglas): o "Ano mês" da carteira do BI é a PREVISÃO DE FATURAMENTO do pedido. No painel de um mês só entra
+    # (receita, kg, preço, positivação, categorias, equipe, lojas) a carteira com previsão no próprio mês ou antes (pedido em aberto
+    # com previsão vencida continua contando); a de meses seguintes fica fora da conta e aparece à parte (selo do mês na aba Lojas,
+    # linha no card de receita e coluna no Excel). O pedido entrado (D-71) não muda. false = toda a carteira conta (como antes).
+    carteira_pela_previsao: true
     obrigatorio: true              # D-71: sem o BI não há pedido nem faturado — nenhum export ABORTA (era false: só avisava)
     # Rodapé do export: linha "Total" (vira o GABARITO: a soma das linhas tem de bater), linha em branco e "Filtros aplicados..."
     # (descartada, com o texto guardado no staging-json). Linha que não é dado nem rodapé ABORTA.

@@ -13,6 +13,13 @@ Em 03/11/2026: outubro até 31/10 com a data declarada (`painel.mes_corrente_ate
 entrou, novembro é o mês corrente e `mes_corrente_ate` voltou a `null`**; "fora da semana" separado em antecipadas e atrasadas (D-67, publicada).
 Desde 21/10: o `--publicar` leva também a **versão full (painel do head, N1 — Ademir)** para `Painéis Comerciais/Gerencial/Dashboard - Full/Painel_Rota.html`,
 para o Santarosa (D-65; `publicacao.copias_extras` no config).
+Em 25/11/2026 (D-75, **não publicado**, à espera do ensaio): Volume fora dos cards do topo; card de Receita com atingimento e % só do faturado;
+rótulos dos gráficos sem sobrepor a legenda; flag **Não positivada** (aba Lojas e lojas do dia); **gráfico e aba Equipe por hierarquia**
+(consolidado → gerente → supervisor → vendedor, com "Ver detalhe" e a linha de pendentes / não positivadas do mês).
+D-76 (25/11, **não publicado**): cada loja do roteiro numa situação só — visitada na semana · antecipada · atrasada · **sem atendimento** —
+somando o roteiro; antecipadas de semanas por vir entram na barra de antecipadas, separadas no tooltip.
+D-77 (25/11, **não publicado**): os cards Sem visita na semana, Antecipadas e Atrasadas saíram da aba Indicadores e foram para a aba Lojas do roteiro, com um card novo de Sem atendimento — fixos no mês até o dia, presencial, sem seguir os filtros da aba. Só visual; ver docs/10_DECISOES.md.
+D-78 (26/11, **publicado em 26/11 22h39**, 32 arquivos, execução `20261126-223748-1d93ac`): a carteira entra pela **previsão de faturamento** ("Ano mês" do BI): no mês só a com previsão até ele; a de meses seguintes fica fora da conta, com selo (ex.: **Dez**) na aba Lojas, linha no card de Receita e colunas no Excel (`fontes.sellin.carteira_pela_previsao`). Aba Lojas com **filtro por semana** (S1..S4) e sem o botão "Rota vencida"; dia "aguardando dados" mostra os KPIs do último dia com dados; cabeçalho separa "Faturado (BI) até" e "Carteira (BI) de".
 Pendências abertas em `docs/10_DECISOES.md` (P-17, P-19, P-20).
 
 ## Como rodar
@@ -75,8 +82,8 @@ Um por visão da hierarquia (`painel.niveis_gerados`), com o mês corrente e os 
 `%LOCALAPPDATA%\Dori\ROTA\painel\Painel_Rota_<nível>_<rótulo>.html` (fora do OneDrive), autocontido, só com os dados da própria visão
 (recorte físico, conferido a cada execução), abre por duplo clique no Chrome ou Edge. Estrutura (D-47): cabeçalho (visão, dia do ciclo,
 dados até) · aviso de vendedores sem check-in · seletores de mês e de dia de rota, filtro por supervisor · **3 abas**: *Roteiro do dia*
-(faixa de semanas, uma linha de cards por período Dia/Semana/Mês, 2 gráficos por supervisor/vendedor, lojas do roteiro do dia), *Equipe no mês*
-(tabela por vendedor) e *Lojas do roteiro* (todas as lojas do mês com situação e filtros); botões **PDF** e **Excel** exportam a aba ou o
+(faixa de semanas, uma linha de cards por período Dia/Semana/Mês, 2 gráficos por hierarquia — consolidado → gerente → supervisor → vendedor, D-75 —, lojas do roteiro do dia), *Equipe no mês*
+(tabela pela mesma hierarquia, D-75) e *Lojas do roteiro* (todas as lojas do mês com situação e filtros); botões **PDF** e **Excel** exportam a aba ou o
 detalhe (pop-up) aberto, com os filtros da tela (D-55). Visual Dori | Ferrara (D-57): cabeçalho branco com as bolinhas e o logo,
 Poppins, cores oficiais e rodapé com o lema. Depois de editar o template, basta
 rodar o pipeline de novo.

@@ -23,6 +23,7 @@ from .utils.config import CFG
 # D-71: COM_PEDIDO, VISITA_E_PEDIDO, SEM_CONTATO e TEL_* agora contam o pedido do BI (faturado + carteira pela Data Pedido)
 COLS = ["ROTEIRO", "VISITADAS_NA_SEMANA", "FORA_DA_SEMANA", "COM_PEDIDO", "VISITA_E_PEDIDO", "SEM_CONTATO",     # D-54: visita na semana planejada
         "FORA_ANTES_DA_SEMANA", "FORA_DEPOIS_DA_SEMANA",                                                             # D-67: antecipada x atrasada
+        "ANTECIPADAS_ROTEIRO", "ANTECIPADAS_FUTURAS", "SEM_ATENDIMENTO",                                             # D-76: situação única
         "VALOR_PEDIDOS", "TEL_ROTEIRO", "TEL_COM_PEDIDO", "TEL_VALOR_PEDIDOS", "VISITAS_COM_PAR", "MINUTOS_SOMA",      # D-35: valor no painel; quantidade fora
         *metricas.SELLIN_COLS]                                                                                        # D-44: sell-in do BI, lojas da rota
 _DECIMAIS = {"VALOR_PEDIDOS", "TEL_VALOR_PEDIDOS", "MINUTOS_SOMA", "ORCADO_SI", "META_SI", "FATURADO_SI", "CARTEIRA_SI", "LY_SI", "META_POSITIVACAO_SI", "FATURADO_FOTO_SI",
@@ -108,7 +109,7 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
            for c, g in fv[fv["NA_ROTA"] & fv["CONTA_COMO_VISITA"]].groupby("COD_CLIENTE")}
     ped = fp[fp["NA_ROTA"] & fp["VALIDO"]].groupby(["COD_CLIENTE", "DATA_EMISSAO"]).agg(V=("VALOR", "sum"), N=("PEDIDO", "size")).reset_index()
     ped = {c: [[int(r.DATA_EMISSAO.day), round(float(r.V), 2), int(r.N)] for r in g.itertuples()] for c, g in ped.groupby("COD_CLIENTE")}
-    fat, si_meta, orc, ly, carteira, cat = {}, None, {}, {}, {}, None
+    fat, si_meta, orc, ly, carteira, cat, cart_fut = {}, None, {}, {}, {}, None, {}
     if si is not None:
         # D-59: meta do mes (orcado) e LY (mes inteiro) por loja, com a MESMA origem do metricas.sellin (D-52, D-56), so lojas da rota
         na_rota = set(L["COD_CLIENTE"])
@@ -121,6 +122,13 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
         # D-71: carteira da loja (a foto do export, só no mês vigente) para a aba Lojas do roteiro
         c = si["carteira"][si["carteira"]["COD_CLIENTE"].isin(na_rota)].groupby("COD_CLIENTE")["CARTEIRA"].sum()
         carteira = {k: round(float(v), 2) for k, v in c.items() if pd.notna(v) and v}
+        # D-78: carteira com previsão de faturamento em meses seguintes (fora da conta): por loja, [[AAAA-MM, valor], ...] — só informação
+        cf = si.get("carteira_futura")
+        if cf is not None and len(cf):
+            cf = cf[cf["COD_CLIENTE"].isin(na_rota)].groupby(["COD_CLIENTE", "ANO_MES"])["CARTEIRA"].sum().reset_index()
+            for r in cf.itertuples(index=False):
+                if pd.notna(r.CARTEIRA) and r.CARTEIRA:
+                    cart_fut.setdefault(r.COD_CLIENTE, []).append([str(r.ANO_MES), round(float(r.CARTEIRA), 2)])
         f = si["faturado"]
         f = f[(f["DATA_FATURAMENTO"].dt.strftime("%Y-%m") == mes) & f["COD_CLIENTE"].isin(set(L["COD_CLIENTE"]))]
         f = f.groupby(["COD_CLIENTE", "DATA_FATURAMENTO"])["RECEITA"].sum().reset_index()
@@ -128,13 +136,13 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
         ult = si["faturado"]["DATA_FATURAMENTO"].max()          # NaT quando o export do mês ainda não tem faturamento (1º dia do mês)
         cart = si["carteira"]["DATA_PEDIDO"].max() if "DATA_PEDIDO" in si["carteira"] else pd.NaT     # D-66: a carteira é a foto do export, não tem mês
         si_meta = {"ate": "sem faturamento no mês" if pd.isna(ult) else f"{ult:%d/%m/%Y}", "pesos": pesos,
-                   "carteira_ate": None if pd.isna(cart) else f"{cart:%d/%m/%Y}", "sem_carteira": "carteira" in si.get("_sem", []),   # mês sem foto: "—" na tela
+                   "carteira_ate": si.get("_carteira_foto") or (None if pd.isna(cart) else f"{cart:%d/%m/%Y}"), "sem_carteira": "carteira" in si.get("_sem", []),   # mês sem foto: "—" na tela
                    "semanas": [str(x["nome"]) for x in calendario.faixas()] if pesos else [],
                    "faixas": CFG["painel"]["faixas_meta_sellin"], "crescimento_positivacao": float(CFG["painel"]["positivacao"]["crescimento_pct"]),
                    "faixas_preco": CFG["painel"]["faixas_preco_kg"], "kg": "PESO" in si["faturado"]}
         cat = _por_categoria(L, si, mes)
     return {"cat": cat, "ate": ate, "mes": mes, "L": L, "dias_rota": dias_rota, "agg": agg, "jornada_dia": metricas.jornada_dia(fv), "vis": vis, "ped": ped,
-            "fat": fat, "orc": orc, "ly": ly, "cart": carteira, "sellin": si_meta, "pesos": pesos, "logins": set(fv["LOGIN"].dropna()),
+            "fat": fat, "orc": orc, "ly": ly, "cart": carteira, "cart_fut": cart_fut, "sellin": si_meta, "pesos": pesos, "logins": set(fv["LOGIN"].dropna()),
             "nomes_rota": L.drop_duplicates("COD_VENDEDOR").set_index("COD_VENDEDOR")["EXECUTIVO"].to_dict(),
             "checkins_ate": fv["DATA"].max() if len(fv) else pd.NaT, "pedidos_ate": fp["DATA_EMISSAO"].max() if len(fp) else pd.NaT}
 
@@ -188,6 +196,16 @@ def tem_lojas(P: dict, visao: dict) -> bool:
     return len(_lojas_da_visao(P["L"], visao)) > 0
 
 
+def _gerentes(vend: pd.DataFrame) -> pd.DataFrame:
+    """D-75: os gerentes (N2) dos vendedores da visão, em ordem de nome. Nome = N2_NOME da hierarquia; sem ele, o rótulo sem o código."""
+    g = vend.drop_duplicates("N2_COD").copy()
+    if "N2_NOME" not in g.columns:
+        g["N2_NOME"] = pd.NA
+    rot = g["N2_ROTULO"].astype("string").str.split(" - ", n=1).str[-1] if "N2_ROTULO" in g.columns else g["N2_COD"]
+    g["N2_NOME"] = g["N2_NOME"].fillna(rot).fillna(g["N2_COD"]).astype(str)
+    return g.sort_values(["N2_NOME", "N2_COD"])[["N2_COD", "N2_NOME"]].reset_index(drop=True)
+
+
 def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: bool = False) -> dict:
     """Um MÊS de uma visão. `atualizado_em` = data/hora do arquivo de base mais recente (não o relógio): mesma base -> mesmo HTML.
     D-45: os vendedores do mês são as posições da visão COM LOJAS na rota do mês; no mês fechado o nome é o `Executivo` da rota
@@ -201,6 +219,10 @@ def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: 
     vend = vend.sort_values(["N3_NOME", "N4_NOME", "N4_COD"]).reset_index(drop=True)
     sups = vend.drop_duplicates("N3_COD")[["N3_COD", "N3_NOME"]].reset_index(drop=True)
     i_sup = {c: i for i, c in enumerate(sups["N3_COD"])}
+    # D-75: gerente (N2) de cada supervisor, para o gráfico/tabela por hierarquia (Total -> gerente -> supervisor -> executivo)
+    gers = _gerentes(vend)
+    i_ger = {c: i for i, c in enumerate(gers["N2_COD"])}
+    ger_do_sup = vend.drop_duplicates("N3_COD").set_index("N3_COD")["N2_COD"]
     i_vend = {c: i for i, c in enumerate(vend["N4_COD"])}
     i_dia = {d: i for i, d in enumerate(P["dias_rota"]["DATA"])}
 
@@ -220,7 +242,8 @@ def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: 
         horarios.append(h)
     lj = [[r.COD_CLIENTE, None if pd.isna(r.NOME_CLIENTE) else r.NOME_CLIENTE.title(), ("" if pd.isna(r.CIDADE) else r.CIDADE).title(), i_vend[r.COD_VENDEDOR],
            i_dia[r.DATA_ROTA], int(bool(r.CONTROLA_VISITA)), P["vis"].get(r.COD_CLIENTE, []), P["ped"].get(r.COD_CLIENTE, []), P["fat"].get(r.COD_CLIENTE, []),
-           P.get("orc", {}).get(r.COD_CLIENTE, 0.0), P.get("ly", {}).get(r.COD_CLIENTE, 0.0), P.get("cart", {}).get(r.COD_CLIENTE, 0.0)]
+           P.get("orc", {}).get(r.COD_CLIENTE, 0.0), P.get("ly", {}).get(r.COD_CLIENTE, 0.0), P.get("cart", {}).get(r.COD_CLIENTE, 0.0),
+           P.get("cart_fut", {}).get(r.COD_CLIENTE, [])]
           for r in L.sort_values(["DATA_ROTA", "COD_VENDEDOR", "NOME_CLIENTE"]).itertuples(index=False)]
 
     ci, pe = P["checkins_ate"], P["pedidos_ate"]
@@ -243,11 +266,13 @@ def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: 
                   "sf": int(min(r.SEMANA_FIM, r.DATA + pd.offsets.MonthEnd(0)).day),
                   "peso_sem": _pesos_do_dia(P["pesos"], r.SEMANA_NOME)[0], "peso_acum": _pesos_do_dia(P["pesos"], r.SEMANA_NOME)[1]}
                  for r in P["dias_rota"].itertuples(index=False)],
-        "sups": [{"cod": r.N3_COD, "nome": r.N3_NOME.title()} for r in sups.itertuples(index=False)],
+        "gers": [{"cod": r.N2_COD, "nome": r.N2_NOME.title()} for r in gers.itertuples(index=False)],
+        "sups": [{"cod": r.N3_COD, "nome": r.N3_NOME.title(), "ger": i_ger[ger_do_sup[r.N3_COD]]} for r in sups.itertuples(index=False)],
         "vend": [{"cod": r.N4_COD, "nome": r.N4_NOME.title(), "sup": i_sup[r.N3_COD], "app": bool(r.USA_APP), "cart": int(r.CLIENTES)} for r in vend.itertuples(index=False)],
         "cols": COLS, "agg": agg, "horarios": horarios, "cat": _cat_da_visao(P.get("cat"), i_vend),
         "lojas_cols": ["cod", "nome", "cidade", "vend", "dia", "pres", "vis[dia_do_mes, min, n_checkins]", "ped[dia_do_mes, valor, n_pedidos]",
-                       "fat[dia_do_mes, receita_liquida]", "orcado_mes", "ly_mes_inteiro", "carteira_hoje"], "lojas": lj,
+                       "fat[dia_do_mes, receita_liquida]", "orcado_mes", "ly_mes_inteiro", "carteira_hoje",
+                       "carteira_futura[AAAA-MM, valor] (D-78: previsao de faturamento depois do mes, fora da conta)"], "lojas": lj,
     }
 
 
@@ -255,6 +280,23 @@ def _na_semana(l: list, dias: list[dict], ate_dm: int) -> bool:
     """D-54 · a loja `l` (linha de J["lojas"]) tem visita na semana planejada (dias si..sf do seu dia de rota) até o dia `ate_dm`."""
     d = dias[l[4]]
     return any(d["si"] <= v[0] <= min(d["sf"], ate_dm) for v in l[6])
+
+
+def _situacao(J: dict, i: int) -> dict[str, int]:
+    """D-76 · pela lista de lojas, no mês até o dia `i` (corte df): lojas presenciais do roteiro sem visita na semana, pelo 1º
+    check-in (antes da semana = antecipada, depois = atrasada, nenhum = sem atendimento), e as de rota depois do dia já visitadas
+    antes da semana planejada delas (antecipadas de semanas por vir)."""
+    dias, df = J["dias"], J["dias"][i]["df"]
+    n = {"ANTECIPADAS_ROTEIRO": 0, "FORA_DEPOIS_DA_SEMANA": 0, "SEM_ATENDIMENTO": 0, "ANTECIPADAS_FUTURAS": 0}
+    for l in J["lojas"]:
+        if not l[5]:
+            continue
+        r, vis = dias[l[4]], [v[0] for v in l[6] if v[0] <= df]
+        if l[4] > i:
+            n["ANTECIPADAS_FUTURAS"] += any(v < r["si"] for v in vis)
+        elif not _na_semana(l, dias, df):
+            n["SEM_ATENDIMENTO" if not vis else ("ANTECIPADAS_ROTEIRO" if min(vis) < r["si"] else "FORA_DEPOIS_DA_SEMANA")] += 1
+    return n
 
 
 def validar(J: dict, P: dict, dv: pd.DataFrame, visao: dict) -> None:
@@ -269,6 +311,14 @@ def validar(J: dict, P: dict, dv: pd.DataFrame, visao: dict) -> None:
     esperados = set(dv[dv["N3_COD"].isin(n3)]["N4_COD"]) & set(Lv["COD_VENDEDOR"])
     if {v["cod"] for v in J["vend"]} != esperados or not {s["cod"] for s in J["sups"]} <= n3:
         raise PainelInvalido(f"'{rot}': vendedores ou supervisores do arquivo diferentes dos da visao.")
+    # D-75: cada supervisor do arquivo pertence a UM gerente (N2) da hierarquia, e o gerente do arquivo é o da hierarquia
+    dvv = dv[dv["N4_COD"].isin({v["cod"] for v in J["vend"]})]
+    for s in J.get("sups", []):
+        n2 = set(dvv[dvv["N3_COD"] == s["cod"]]["N2_COD"])
+        if len(n2) != 1 or J["gers"][s["ger"]]["cod"] not in n2:
+            raise PainelInvalido(f"'{rot}': supervisor {s['cod']} sem gerente (N2) unico na hierarquia: {sorted(map(str, n2))}.")
+    if visao["NIVEL"] == "N2" and {g["cod"] for g in J["gers"]} != {visao["COD"]}:
+        raise PainelInvalido(f"'{rot}': painel de gerente com outro(s) gerente(s) no arquivo.")
     if any(len(t) != len(J["vend"]) for e in ("dia", "sem", "mes") for t in J["agg"][e]) or any(len(h) != len(J["vend"]) for h in J["horarios"]) \
             or any(len(t) != len(J["vend"]) for fx in J["agg"]["fx"] for t in fx.values()):
         raise PainelInvalido(f"'{rot}': tabelas de indicadores com numero de linhas diferente do numero de vendedores.")
@@ -287,6 +337,11 @@ def validar(J: dict, P: dict, dv: pd.DataFrame, visao: dict) -> None:
         soma = sum(v[C["VISITADAS_NA_SEMANA"]] for v in J["agg"]["mes"][i])
         if soma != n:
             raise PainelInvalido(f"'{rot}', {d['lab']}: VISITADAS_NA_SEMANA do mes nos cards ({soma}) diferente da lista de lojas ({n}).")
+        # D-76: a situação de cada loja (aba Lojas) = os cards do mês: antecipadas (roteiro e semanas por vir), atrasadas, sem atendimento
+        for c, n in _situacao(J, i).items():
+            soma = sum(v[C[c]] for v in J["agg"]["mes"][i])
+            if soma != n:
+                raise PainelInvalido(f"'{rot}', {d['lab']}: {c} do mes nos cards ({soma}) diferente da lista de lojas ({n}).")
         if J["meta"]["sellin"]:                                                   # D-44: faturado do mes nos cards = soma do faturado das lojas
             cards = sum(v[C["FATURADO_SI"]] for v in J["agg"]["mes"][i])
             lista = sum(f[1] for l in J["lojas"] for f in l[8] if f[0] <= d["df"])
@@ -335,7 +390,7 @@ def juntar(partes: list[dict]) -> dict:
         raise PainelInvalido("juntar: esperava exatamente um mes corrente, o mais recente.")
     ult = partes[-1]
     return {"meta": {k: ult["meta"][k] for k in _META_COMUM}, "cols": ult["cols"], "lojas_cols": ult["lojas_cols"], "corrente": len(partes) - 1,
-            "meses": [{"meta": {k: v for k, v in j["meta"].items() if k not in _META_COMUM}, "dias": j["dias"], "sups": j["sups"], "vend": j["vend"],
+            "meses": [{"meta": {k: v for k, v in j["meta"].items() if k not in _META_COMUM}, "dias": j["dias"], "gers": j["gers"], "sups": j["sups"], "vend": j["vend"],
                        "agg": j["agg"], "horarios": j["horarios"], "lojas": j["lojas"], "cat": j.get("cat")} for j in partes]}
 
 

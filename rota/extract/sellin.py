@@ -336,6 +336,34 @@ def _montar_novo(mes: str, dados: dict, arqs: dict[str, Path]) -> dict:
     return dados
 
 
+def separar_carteira_por_previsao(si: dict[str, dict[str, pd.DataFrame]] | None) -> dict[str, dict]:
+    """D-78 (26/11/2026, Douglas): o "Ano mês" da carteira é a previsão de faturamento. Em cada mês, `carteira` fica só com a
+    previsão no mês ou antes (vencida e em aberto conta); a de meses seguintes vai para `carteira_futura` (fora da conta, só
+    informação). `_carteira_foto` = data da foto (do nome `Carteira_AAAAMMDD`). Chamar DEPOIS de `pedidos_entrados` e da
+    conferência com a linha Total (que valem para a carteira inteira). Devolve, por mês, o que ficou e o que saiu."""
+    out: dict[str, dict] = {}
+    for mes, d in (si or {}).items():
+        c = d.get("carteira")
+        if c is None:
+            continue
+        if "ARQUIVO_ORIGEM" in c and len(c):
+            m = re.search(r"(\d{8})", str(c["ARQUIVO_ORIGEM"].dropna().iloc[0])) if c["ARQUIVO_ORIGEM"].notna().any() else None
+            if m:
+                d["_carteira_foto"] = f"{m.group(1)[6:]}/{m.group(1)[4:6]}/{m.group(1)[:4]}"
+        if not CFG["fontes"]["sellin"].get("carteira_pela_previsao", False) or "ANO_MES" not in c:
+            d["carteira_futura"] = c.iloc[0:0].copy()
+            continue
+        am = c["ANO_MES"].astype("string")
+        fut = am.notna() & (am > mes)                                     # sem previsão (vazio) fica no mês: não se descarta nada
+        d["carteira_futura"] = c[fut].reset_index(drop=True)
+        d["carteira"] = c[~fut].reset_index(drop=True)
+        out[mes] = {"mes": float(d["carteira"]["CARTEIRA"].sum()), "futura": float(d["carteira_futura"]["CARTEIRA"].sum()),
+                    "meses_futuros": sorted(d["carteira_futura"]["ANO_MES"].dropna().unique().tolist()),
+                    "pedidos_futuros": int(d["carteira_futura"]["PEDIDO"].nunique()) if "PEDIDO" in c else 0,
+                    "sem_previsao": int(am.isna().sum())}
+    return out
+
+
 PEDIDOS_COLS = ["ANO_MES", "PEDIDO", "COD_CLIENTE", "NOME_CLIENTE", "DATA_EMISSAO", "SITUACAO", "VALOR_PEDIDO", "QTD_SOLICITADA", "ARQUIVO_ORIGEM"]
 
 

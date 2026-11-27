@@ -203,24 +203,42 @@ def test_visita_vale_em_qualquer_dia_da_semana_planejada_ate_a_data():
 
 
 def test_fora_da_semana_separa_antecipada_e_atrasada():
-    """D-67. Semanas: S1 = 01..07, S2 = 08..14. Loja 4 (rota 09/10, S2) visitada em 02/10: ANTECIPADA, e entra mesmo sem estar no
-    roteiro vencido do período (é o caso do início do mês). Loja 3 (rota 06/10, S1) visitada também em 13/10: ATRASADA."""
+    """D-67, revista pela D-76. Semanas: S1 = 01..07, S2 = 08..14. Loja 4 (rota 09/10, S2) visitada em 02/10: ANTECIPADA. Antes de
+    vencer, entra só no total (ANTECIPADAS_FUTURAS), fora do roteiro; vencida e sem visita na S2, é antecipada DO ROTEIRO, em qualquer
+    período que tenha a rota dela. Loja 3 (rota 06/10, S1) visitada na S1 e também em 13/10: a visita na semana PREVALECE (não é atrasada)."""
     base = FV[FV.COD_CLIENTE == "3"].iloc[[0]]
     extra = pd.concat([base.assign(COD_CLIENTE="4", DATA=T("2026-10-02"), NO_DIA_DA_ROTA=False),
                        base.assign(DATA=T("2026-10-13"), NO_DIA_DA_ROTA=False)], ignore_index=True)
     fv2 = pd.concat([FV, extra], ignore_index=True)
     k7 = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-01", "2026-10-07")).iloc[0]
     assert (k7.ROTEIRO, k7.FORA_DA_SEMANA, k7.FORA_ANTES_DA_SEMANA, k7.FORA_DEPOIS_DA_SEMANA) == (3, 1, 1, 0)   # loja 4 fora das 3 vencidas
+    assert (k7.ANTECIPADAS_ROTEIRO, k7.ANTECIPADAS_FUTURAS, k7.SEM_ATENDIMENTO) == (0, 1, 0)
     m14 = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-01", "2026-10-14")).iloc[0]
-    assert (m14.FORA_DA_SEMANA, m14.FORA_ANTES_DA_SEMANA, m14.FORA_DEPOIS_DA_SEMANA) == (2, 1, 1)
-    s2 = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-08", "2026-10-14")).iloc[0]          # a visita de 02/10 fica fora deste período
-    assert (s2.FORA_ANTES_DA_SEMANA, s2.FORA_DEPOIS_DA_SEMANA) == (0, 1)
+    assert (m14.FORA_DA_SEMANA, m14.FORA_ANTES_DA_SEMANA, m14.FORA_DEPOIS_DA_SEMANA, m14.ANTECIPADAS_ROTEIRO, m14.ANTECIPADAS_FUTURAS) == (2, 1, 0, 1, 0)
+    s2 = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-08", "2026-10-14")).iloc[0]          # roteiro da S2 = loja 4: o 1º check-in (02/10) decide
+    assert (s2.ROTEIRO, s2.FORA_ANTES_DA_SEMANA, s2.FORA_DEPOIS_DA_SEMANA) == (1, 1, 0)
     por = metricas.kpis(L, fv2, FP, pd.date_range("2026-10-01", "2026-10-14"), por="COD_VENDEDOR")
-    assert (por.FORA_ANTES_DA_SEMANA.sum(), por.FORA_DEPOIS_DA_SEMANA.sum()) == (1, 1)
+    assert (por.FORA_ANTES_DA_SEMANA.sum(), por.FORA_DEPOIS_DA_SEMANA.sum()) == (1, 0)
     loja_dupla = pd.concat([fv2, base.assign(DATA=T("2026-10-01"), COD_CLIENTE="4", NO_DIA_DA_ROTA=False),
                             base.assign(COD_CLIENTE="4", DATA=T("2026-10-20"), NO_DIA_DA_ROTA=False)], ignore_index=True)
-    md = metricas.kpis(L, loja_dupla, FP, pd.date_range("2026-10-01", "2026-10-31")).iloc[0]   # loja 4 antes E depois: entra nas duas, 1 vez cada
-    assert (md.FORA_DA_SEMANA, md.FORA_ANTES_DA_SEMANA, md.FORA_DEPOIS_DA_SEMANA) == (2, 1, 2)
+    md = metricas.kpis(L, loja_dupla, FP, pd.date_range("2026-10-01", "2026-10-31")).iloc[0]   # loja 4 antes E depois: vale o 1º check-in
+    assert (md.FORA_DA_SEMANA, md.FORA_ANTES_DA_SEMANA, md.FORA_DEPOIS_DA_SEMANA) == (2, 1, 0)
+
+
+def test_d76_cada_loja_do_roteiro_numa_situacao_so_e_as_partes_somam_o_roteiro():
+    """D-76. Loja 2 (rota 05/10, S1) sem a visita de 07/10 e visitada só em 13/10: ATRASADA. Loja 4 (rota 09/10, S2) sem visita: SEM
+    ATENDIMENTO. Na semana + antecipadas do roteiro + atrasadas + sem atendimento = roteiro, no total e por vendedor."""
+    base = FV[FV.COD_CLIENTE == "2"]
+    fv3 = pd.concat([FV[FV.COD_CLIENTE != "2"], base.iloc[[0]].assign(DATA=T("2026-10-13"), NO_DIA_DA_ROTA=False)], ignore_index=True)
+    for dias in (pd.date_range("2026-10-01", "2026-10-14"), pd.date_range("2026-10-01", "2026-10-31"), pd.date_range("2026-10-08", "2026-10-14")):
+        for por in (None, "COD_VENDEDOR"):
+            k = metricas.kpis(L, fv3, FP, dias, por=por)
+            assert (k.VISITADAS_NA_SEMANA + k.ANTECIPADAS_ROTEIRO + k.FORA_DEPOIS_DA_SEMANA + k.SEM_ATENDIMENTO == k.ROTEIRO).all()
+            assert (k.FORA_ANTES_DA_SEMANA == k.ANTECIPADAS_ROTEIRO + k.ANTECIPADAS_FUTURAS).all()
+    m = metricas.kpis(L, fv3, FP, pd.date_range("2026-10-01", "2026-10-14")).iloc[0]
+    assert (m.ROTEIRO, m.FORA_DEPOIS_DA_SEMANA, m.SEM_ATENDIMENTO, m.ANTECIPADAS_ROTEIRO) == (4, 1, 1, 0)
+    m7 = metricas.kpis(L, fv3, FP, pd.date_range("2026-10-01", "2026-10-07")).iloc[0]          # em 07/10 a loja 2 ainda não tinha visita
+    assert (m7.ROTEIRO, m7.FORA_DEPOIS_DA_SEMANA, m7.SEM_ATENDIMENTO) == (3, 0, 1)
 
 
 def test_cliente_fora_da_rota_fica_na_fato_marcado_e_nao_entra_em_indicador():
@@ -277,6 +295,24 @@ def test_paineis_dos_supervisores_somam_o_do_head():
     tot[V_SUP["ROTULO"]]["ROTEIRO"] += 1                                      # um supervisor "inflado" tem de ser acusado
     assert any("ROTEIRO" in e for e in painel.conferir_niveis(tot, [V_SUP, V_TEL, V_HEAD]))
     assert painel.conferir_niveis({V_HEAD["ROTULO"]: tot[V_HEAD["ROTULO"]]}, [V_SUP, V_TEL, V_HEAD])       # supervisor ausente: nao confere em silencio
+
+
+def test_painel_leva_o_gerente_de_cada_supervisor():
+    """D-75: o gráfico/tabela por hierarquia (Total -> gerente -> supervisor -> executivo) precisa do N2 de cada supervisor."""
+    J = painel.montar(PP, DV, V_HEAD, "x")
+    painel.validar(J, PP, DV, V_HEAD)
+    assert [g["cod"] for g in J["gers"]] == ["21000", "23000"] and [g["nome"] for g in J["gers"]] == ["G - A", "G - B"]
+    assert {s["cod"]: J["gers"][s["ger"]]["cod"] for s in J["sups"]} == {"2110": "21000", "2310": "23000"}
+    assert painel.juntar([J])["meses"][0]["gers"] == J["gers"]                # o bloco do mês leva os gerentes ao HTML
+    Js = painel.montar(PP, DV, V_SUP, "x")
+    assert [g["cod"] for g in Js["gers"]] == ["21000"] and Js["sups"][0]["ger"] == 0
+    errado = {**J, "sups": [{**s, "ger": 1 - s["ger"]} for s in J["sups"]]}  # supervisor pendurado no gerente errado tem de ser acusado
+    try:
+        painel.validar(errado, PP, DV, V_HEAD)
+    except painel.PainelInvalido as e:
+        assert "gerente" in str(e)
+    else:
+        raise AssertionError("supervisor com gerente errado passou na validacao")
 
 
 def test_calendario_ciclo_vem_das_datas_da_rota():
@@ -499,6 +535,37 @@ def test_d66_data_da_carteira_vem_do_export_nao_do_faturado():
     sem = {**com, "carteira": cart.assign(DATA_PEDIDO=pd.NaT).iloc[0:0]}
     assert prep(sem)["sellin"]["carteira_ate"] is None
     assert prep(com)["sellin"]["sem_carteira"] is False and prep({**sem, "_sem": ["carteira"]})["sellin"]["sem_carteira"] is True
+
+
+def test_d78_carteira_pela_previsao_de_faturamento():
+    """D-78: o "Ano mes" da carteira e a previsao de faturamento. No painel de outubro so entra a carteira com previsao ate outubro
+    (receita, positivacao, lista de lojas); a de novembro fica fora da conta e vai para a loja como informacao (l[12]). A data da
+    foto vem do nome do arquivo. Com a chave desligada, toda a carteira conta (como antes)."""
+    from rota.extract import sellin
+    cart = pd.DataFrame({"ANO_MES": ["2026-10", "2026-11", "2026-10", None], "PEDIDO": ["a", "b", "c", "d"], "COD_CLIENTE": ["2", "5", "99", "4"],
+                         "CARTEIRA": [40.0, 20.0, 700.0, 5.0], "DATA_PEDIDO": T("2026-10-06"), "ARQUIVO_ORIGEM": "Carteira_20261007.xlsx"})
+    novo = lambda: {"2026-10": {"cliente": SI["cliente"], "faturado": SI["faturado"], "carteira": cart.copy()}}   # noqa: E731
+    si = novo()
+    r = sellin.separar_carteira_por_previsao(si)["2026-10"]
+    assert r["futura"] == 20.0 and r["meses_futuros"] == ["2026-11"] and r["pedidos_futuros"] == 1 and r["sem_previsao"] == 1
+    assert sorted(si["2026-10"]["carteira"]["COD_CLIENTE"]) == ["2", "4", "99"]                 # sem previsao (vazio) fica no mes
+    assert list(si["2026-10"]["carteira_futura"]["COD_CLIENTE"]) == ["5"] and si["2026-10"]["_carteira_foto"] == "07/10/2026"
+    PS = _com_cfg("calendario", "semana", "faixa_do_mes", lambda: painel.preparar(M, L, T("2026-10-07"), si["2026-10"]))
+    assert PS["cart"] == {"2": 40.0, "4": 5.0} and PS["cart_fut"] == {"5": [["2026-11", 20.0]]}
+    assert PS["sellin"]["carteira_ate"] == "07/10/2026"
+    C = {c: i for i, c in enumerate(painel.COLS)}
+    J = painel.montar(PS, DV, V_HEAD, "x")
+    painel.validar(J, PS, DV, V_HEAD)                                                            # carteira dos cards = lista de lojas
+    assert sum(v[C["CARTEIRA_SI"]] for v in J["agg"]["mes"][-1]) == 45.0
+    lj = {l[0]: l for l in J["lojas"]}
+    assert lj["5"][11] == 0.0 and lj["5"][12] == [["2026-11", 20.0]] and lj["2"][12] == []
+    pos = {k: PS["agg"]["mes"][-1].loc[k]["POSITIVADAS_SI"] for k in PS["agg"]["mes"][-1].index}
+    si2 = novo()
+    _com_cfg("fontes", "sellin", {**CFG["fontes"]["sellin"], "carteira_pela_previsao": False}, lambda: sellin.separar_carteira_por_previsao(si2))
+    assert len(si2["2026-10"]["carteira"]) == 4 and len(si2["2026-10"]["carteira_futura"]) == 0
+    PS2 = _com_cfg("calendario", "semana", "faixa_do_mes", lambda: painel.preparar(M, L, T("2026-10-07"), si2["2026-10"]))
+    pos2 = {k: PS2["agg"]["mes"][-1].loc[k]["POSITIVADAS_SI"] for k in PS2["agg"]["mes"][-1].index}
+    assert sum(pos2.values()) == sum(pos.values()) + 1                                           # loja 5 so tinha carteira de novembro
 
 
 def test_d66_data_declarada_do_mes_corrente():
