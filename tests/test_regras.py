@@ -568,6 +568,19 @@ def test_d78_carteira_pela_previsao_de_faturamento():
     assert sum(pos2.values()) == sum(pos.values()) + 1                                           # loja 5 so tinha carteira de novembro
 
 
+def test_d78_carteira_com_previsao_futura_nao_avisa_meses_diferentes():
+    """D-78 (26/11): carteira com meses DEPOIS dos outros arquivos (previsão de faturamento) não avisa; outra diferença segue avisando.
+    Com a chave desligada, volta a regra antiga (qualquer diferença avisa)."""
+    from rota.extract import sellin
+    ok = {"faturado": ["2026-11"], "carteira": ["2026-11", "2026-12"]}
+    assert not sellin.meses_diferentes(ok)
+    assert sellin.meses_diferentes({"faturado": ["2026-11"], "carteira": ["2026-10", "2026-11"]})     # mês anterior: segue avisando
+    assert sellin.meses_diferentes({"faturado": ["2026-10", "2026-11"], "carteira": ["2026-11"]})     # carteira sem um mês: segue avisando
+    assert sellin.meses_diferentes({"faturado": ["2026-11"], "cliente": ["2026-10"]})
+    desl = {**CFG["fontes"]["sellin"], "carteira_pela_previsao": False}
+    assert _com_cfg("fontes", "sellin", desl, lambda: sellin.meses_diferentes(ok))
+
+
 def test_d66_data_declarada_do_mes_corrente():
     """D-66: `painel.mes_corrente_ate` estende o mes dos dados; data de outro mes ou anterior aos dados e ignorada."""
     from rota import pipeline

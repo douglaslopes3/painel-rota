@@ -234,6 +234,17 @@ def filtros_diferentes(filtros: dict[str, str]) -> bool:
     return any(base and sem_ano_mes(f) not in base for f in vigente.values()) or len({sem_ano_mes(f) for f in vigente.values()}) > 1
 
 
+def meses_diferentes(meses: dict[str, list[str]]) -> bool:
+    """Os arquivos do mês cobrem meses diferentes? D-78 (26/11/2026, Douglas): com `carteira_pela_previsao`, o "Ano mês" da carteira
+    é a previsão de faturamento, então a carteira com meses DEPOIS do último dos outros arquivos é o esperado e não avisa mais.
+    Qualquer outra diferença (inclusive a carteira sem um mês que os outros têm) segue avisando."""
+    m = {t: list(v) for t, v in meses.items()}
+    outros = [x for t, v in m.items() if t != "carteira" for x in v]
+    if "carteira" in m and outros and CFG["fontes"]["sellin"].get("carteira_pela_previsao", False):
+        m["carteira"] = [x for x in m["carteira"] if x <= max(outros)]
+    return len({tuple(v) for v in m.values()}) > 1
+
+
 def _carregar_pasta(rotulo: str, arqs: dict[str, Path], forcar: bool) -> tuple[dict[str, pd.DataFrame], list[str]]:
     out, meses, filtros = {}, {}, {}
     for tipo, a in arqs.items():
@@ -243,7 +254,7 @@ def _carregar_pasta(rotulo: str, arqs: dict[str, Path], forcar: bool) -> tuple[d
         if x["gabarito"]:
             log(f"{rotulo + '/' if rotulo else ''}{a.name}: reconciliado com a linha Total em {list(x['gabarito'])}", "ok")
         out[tipo], meses[tipo], filtros[tipo] = df, x["meses"], x["filtros"]
-    if len({tuple(m) for m in meses.values()}) > 1:
+    if meses_diferentes(meses):
         log(f"sell-in {rotulo or 'corrente'}: os arquivos nao cobrem os mesmos meses {meses} — foram extraidos com filtros diferentes?", "aviso")
     if filtros_diferentes(filtros):
         log(f"sell-in {rotulo or 'corrente'}: os arquivos tem 'Filtros aplicados' DIFERENTES — conferir a extracao no BI", "aviso")
