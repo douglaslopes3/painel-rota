@@ -73,13 +73,17 @@ do head também para `Gerencial\Dashboard - Full\Painel_Rota.html`, ao lado do `
    antes do dia 1. A do mês anterior FICA na pasta (é ela que dá o mês fechado); `_versoes/` é só para versão substituída de um mesmo mês.
 2. Extração de check-ins do mês novo com o mês no nome (`Mercanet_2026-10.csv`; pedidos do Mercanet aposentados na D-71); as do mês anterior
    ficam ao lado, com o nome delas. Dois arquivos do MESMO mês na mesma pasta abortam (D-13).
-3. Sell-in do mês novo em `bases/SellIn/` com o mês no nome (`Projeto Rota_AAAAMM.xlsx`, `Projeto Rota Carteira_AAAAMM.xlsx`,
+   **Filtro de data do Mercanet (01/12/2026): a data final tem de ser o dia SEGUINTE ao último que se quer** (para trazer 30/11, filtrar
+   até 01/12). Na extração de fechamento, ir até o dia 1º do mês seguinte; senão o último dia do mês fica sem check-in.
+3. **Layout novo (D-73, em uso):** `bases/SellIn/Novas bases/Faturado_AAAAMM.xlsx` (um por mês, **inclusive o mês novo desde o dia 1**: traz o LY;
+   sem ele o pipeline aborta) e `Carteira_AAAAMMDD.xlsx` (data da foto). Layout antigo, só se `fontes.sellin.layout: antigo`: sell-in do mês novo em `bases/SellIn/` com o mês no nome (`Projeto Rota_AAAAMM.xlsx`, `Projeto Rota Carteira_AAAAMM.xlsx`,
    `Proejto Rota Faturado_AAAAMM.xlsx`, D-60). Os do mês anterior ficam ao lado; a carteira do mês anterior pode sair da pasta.
 4. **Dia 5 do mês seguinte:** reextrair o mês fechado UMA vez — check-ins e pedidos do mês inteiro (substituindo os arquivos do mês
    fechado) e os exports `Projeto Rota_AAAAMM.xlsx` e `Proejto Rota Faturado_AAAAMM.xlsx` com o filtro "Ano mês" do mês fechado (D-60).
    Depois disso o mês fechado não é mais tocado.
 5. Lojas novas da rota → o nome vem da `Estrutura de Clientes_AAAAMMDD.xlsx` mais recente em `PAINÉIS - SCORECARDS/bases compartilhadas/` (D-51). Se faltar alguma, o log avisa quantas: atualizar a Estrutura (export do BI).
 6. Feriados do mês → `calendario.feriados` no config (feriado não conta como visita, D-32).
+   Mês com menos semanas de rota (ex.: dez/26 só até a S3, D-79) → `calendario.semanas_por_mes` + pesos do mês em `metas_sellin.pesos_por_mes`.
 7. Vendedor que saiu → data na coluna `ENCERRADA EM` do de-para (a posição fica lá, para os meses fechados). Vendedor novo → linha nova
    no de-para e no filtro N4 dos exports do BI.
 

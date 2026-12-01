@@ -60,6 +60,13 @@ def faixas() -> list[dict]:
     return list(CFG.get("calendario", {}).get("semanas_do_mes") or [])
 
 
+def nomes_mes(mes: str) -> list[str]:
+    """D-79 (01/12/2026): nomes das semanas do mês `AAAA-MM`. `calendario.semanas_por_mes` declara um mês com MENOS semanas
+    (dez/26 = S1, S2, S3: a rota só vai até a S3); sem a exceção, as de `semanas_do_mes`. A última semana do mês vai até o fim dele."""
+    exc = (CFG.get("calendario", {}).get("semanas_por_mes") or {}).get(mes)
+    return [str(n) for n in exc] if exc else [str(f["nome"]) for f in faixas()]
+
+
 def com_faixas() -> bool:
     """Semanas com nome (S1..S4) e meta semanal: `faixa_do_mes` e `semana_do_gui`."""
     return modo_semana() in ("faixa_do_mes", "semana_do_gui")
@@ -73,9 +80,12 @@ def faixas_mes(mes: str) -> list[dict]:
         return [dict(f) for f in _FAIXAS_ARQUIVO[mes]]
     ini = pd.Timestamp(mes + "-01")
     ndias = ini.days_in_month
+    nomes = nomes_mes(mes)                                      # D-79: mês com menos semanas (dez/26 até a S3)
     if modo_semana() == "faixa_do_mes":
-        return [{"nome": str(f["nome"]), "de": int(f["de"]), "ate": min(int(f["ate"]), ndias)} for f in faixas() if int(f["de"]) <= ndias]
-    nomes = [str(f["nome"]) for f in faixas()]
+        out = [{"nome": str(f["nome"]), "de": int(f["de"]), "ate": min(int(f["ate"]), ndias)} for f in faixas()
+               if int(f["de"]) <= ndias and str(f["nome"]) in nomes]
+        out[-1]["ate"] = ndias                                  # a última semana do mês vai até o fim dele
+        return out
     off = ini.dayofweek                                         # 0 = segunda
     out: list[dict] = []
     for dia in range(1, ndias + 1):
@@ -97,10 +107,10 @@ def definir_pela_rota(rota: pd.DataFrame) -> dict[str, list[dict]]:
     _FAIXAS_ARQUIVO.clear()
     if not (CFG.get("calendario", {}).get("semana_pelo_arquivo") and com_faixas() and "SEMANA_ROTA" in rota):
         return {}
-    nomes = [str(f["nome"]) for f in faixas()]
     for mes, g in rota.groupby("ANO_MES"):
         if g["SEMANA_ROTA"].isna().all():
             continue
+        nomes = nomes_mes(mes)                                  # D-79: dez/26 = S1..S3
         if g["SEMANA_ROTA"].isna().any():
             abortar(f"rota {mes}: {int(g['SEMANA_ROTA'].isna().sum())} loja(s) sem 'Semana de atendimento' (ex.: {g.loc[g['SEMANA_ROTA'].isna(), 'COD_CLIENTE'].head(5).tolist()}).")
         fora = sorted(set(g["SEMANA_ROTA"]) - set(nomes))
@@ -164,10 +174,19 @@ def conferir_config() -> None:
         abortar("calendario.semanas_do_mes: a ultima faixa tem de ir ate o dia 31 (cobrir qualquer mes).")
     nomes = [str(f["nome"]) for f in fx]
     m = CFG.get("metas_sellin") or {}
-    for rot, p in [("metas_sellin.pesos", m.get("pesos"))] + [(f"metas_sellin.pesos_por_mes.{k}", v) for k, v in (m.get("pesos_por_mes") or {}).items()]:
+    # D-79: mês com menos semanas = as primeiras de `semanas_do_mes`, na ordem (S1, S2, S3), e com pesos próprios em `pesos_por_mes`
+    por_mes = CFG.get("calendario", {}).get("semanas_por_mes") or {}
+    for mes, ns in por_mes.items():
+        ns = [str(n) for n in (ns or [])]
+        if not ns or ns != nomes[:len(ns)]:
+            abortar(f"calendario.semanas_por_mes.{mes}: {ns} tem de ser as primeiras semanas de calendario.semanas_do_mes, na ordem ({nomes}).")
+        if len(ns) < len(nomes) and mes not in (m.get("pesos_por_mes") or {}):
+            abortar(f"calendario.semanas_por_mes.{mes}: o mes tem so {ns}; declare os pesos dele em metas_sellin.pesos_por_mes.{mes}.")
+    for rot, mes, p in [("metas_sellin.pesos", None, m.get("pesos"))] + [(f"metas_sellin.pesos_por_mes.{k}", k, v) for k, v in (m.get("pesos_por_mes") or {}).items()]:
+        esperadas = nomes_mes(mes) if mes else nomes
         if not p:
             abortar(f"{rot}: pesos ausentes.")
-        if sorted(map(str, p)) != sorted(nomes):
-            abortar(f"{rot}: semanas {sorted(map(str, p))} diferentes das de calendario.semanas_do_mes {nomes}.")
+        if sorted(map(str, p)) != sorted(esperadas):
+            abortar(f"{rot}: semanas {sorted(map(str, p))} diferentes das semanas do mes {esperadas} (calendario.semanas_do_mes / semanas_por_mes).")
         if abs(sum(float(v) for v in p.values()) - 100) > 1e-6:
             abortar(f"{rot}: os pesos somam {sum(float(v) for v in p.values()):g}%, tem de ser 100%.")

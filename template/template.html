@@ -710,7 +710,7 @@ function renderLojasMes(){var d=D.dias[DAY],vis=vendDaVisao();
   /* D-77: texto curto na tela; a regra de cada situacao fica na dica (mouse) do filtro. O PDF sai igual a tela */
   document.getElementById('lojCriterio').innerHTML='Situação até <b>'+d.lab+'</b> · mude o dia no topo para mover o corte · passe o mouse nos filtros para ver a regra · clique numa coluna para ordenar';
   var dica={todas:'Todas as lojas do roteiro do mês: com rota vencida até '+d.lab+' e por vir.',
-    atend:'Visita em qualquer dia da semana da rota da loja (S1 a S4), até '+d.lab+'. Telefone: pedido nessa semana (data do pedido no BI).',
+    atend:'Visita em qualquer dia da semana da rota da loja ('+((D.meta.semanas||[]).length?D.meta.semanas[0]+' a '+D.meta.semanas[D.meta.semanas.length-1]:'S1 a S4')+'), até '+d.lab+'. Telefone: pedido nessa semana (data do pedido no BI).',
     antec:'Rota vencida, sem visita na semana da rota, com a 1ª visita antes dela. Não conta como visita. Inclui as lojas por vir já visitadas (etiqueta Antecipada).',
     atras:'Rota vencida, sem visita na semana da rota, com a 1ª visita depois dela. Não conta como visita.',
     aberto:'Rota vencida e nenhuma visita no mês até '+d.lab+'. Telefone: nenhum pedido.',

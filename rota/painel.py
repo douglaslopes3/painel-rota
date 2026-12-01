@@ -44,7 +44,7 @@ def _pesos_do_dia(pesos: dict | None, semana) -> tuple[float, float]:
     """(peso da semana do dia, soma dos pesos até ela, inclusive — a semana em andamento conta inteira, D-44)."""
     if not pesos or pd.isna(semana):
         return 0.0, 0.0
-    nomes = [str(f["nome"]) for f in calendario.faixas()]
+    nomes = [str(f["nome"]) for f in calendario.faixas() if str(f["nome"]) in pesos]     # D-79: mês com menos semanas
     return pesos[semana], sum(pesos[n] for n in nomes[:nomes.index(semana) + 1])
 
 
@@ -76,7 +76,7 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
     ini_mes = c_mes["DATA"].min()
 
     pesos = calendario.pesos(mes) if si is not None else None
-    semanas = [str(f["nome"]) for f in calendario.faixas()] if calendario.com_faixas() else []
+    semanas = calendario.nomes_mes(mes) if calendario.com_faixas() else []          # D-79: dez/26 = S1..S3
     # D-60: o 1º dia de cada semana vem das faixas DO MÊS (na semana do Gui elas mudam de um mês para o outro)
     ini_semana = {f["nome"]: ini_mes.replace(day=f["de"]) for f in calendario.faixas_mes(mes)} if calendario.com_faixas() else {}
     agg = {"dia": [], "sem": [], "mes": [], "fx": []}
@@ -137,7 +137,7 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
         cart = si["carteira"]["DATA_PEDIDO"].max() if "DATA_PEDIDO" in si["carteira"] else pd.NaT     # D-66: a carteira é a foto do export, não tem mês
         si_meta = {"ate": "sem faturamento no mês" if pd.isna(ult) else f"{ult:%d/%m/%Y}", "pesos": pesos,
                    "carteira_ate": si.get("_carteira_foto") or (None if pd.isna(cart) else f"{cart:%d/%m/%Y}"), "sem_carteira": "carteira" in si.get("_sem", []),   # mês sem foto: "—" na tela
-                   "semanas": [str(x["nome"]) for x in calendario.faixas()] if pesos else [],
+                   "semanas": calendario.nomes_mes(mes) if pesos else [],
                    "faixas": CFG["painel"]["faixas_meta_sellin"], "crescimento_positivacao": float(CFG["painel"]["positivacao"]["crescimento_pct"]),
                    "faixas_preco": CFG["painel"]["faixas_preco_kg"], "kg": "PESO" in si["faturado"]}
         cat = _por_categoria(L, si, mes)
@@ -251,7 +251,7 @@ def montar(P: dict, dv: pd.DataFrame, visao: dict, atualizado_em: str, fechado: 
         "meta": {"visao": visao["ROTULO"], "nome": visao["NOME"].title(), "nivel": visao["NIVEL"], "mes": f"{_MESES[ate.month - 1]}/{ate.year}",
                  "ano_mes": P["mes"], "fechado": bool(fechado), "periodo_inicial": CFG["painel"].get("periodo_inicial") or "dia",
                  "meses_fechados": int(CFG["painel"].get("meses_fechados") or 0),
-                 "semanas": [str(f["nome"]) for f in calendario.faixas()] if calendario.com_faixas() else [],
+                 "semanas": calendario.nomes_mes(P["mes"]) if calendario.com_faixas() else [],
                  "dados_ate": f"{ate:%Y-%m-%d}", "checkins_ate": None if pd.isna(ci) else f"{ci:%d/%m/%Y}", "pedidos_ate": None if pd.isna(pe) else f"{pe:%d/%m/%Y}",
                  "atualizado_em": atualizado_em, "criterio_pedido": CFG["regras"]["pedido"]["criterio"],
                  "faixas": CFG["painel"]["faixas"],

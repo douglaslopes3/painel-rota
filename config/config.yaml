@@ -109,8 +109,16 @@ fontes:
     # ele. Hierarquia_20261026: o cliente 1038410 da Iracema (107) veio sob 2110 - Marco Masson; os outros 144 sob
     # 2120 - Robson Dias. Decisao: no Rota o cliente fica com a Iracema, sob o Robson. Tirar a linha quando a base voltar
     # a ter uma cadeia so para o vendedor (sem a linha, cadeia ambigua volta a abortar).
+    # 01/12/2026 (Douglas): Hierarquia_20261130 trouxe 10 clientes de 5 vendedores sob outro N3 (120: 1047634 -> 2110;
+    # 128: 1049287..1049290 e 1054620 -> 2130; 129: 1022877 -> 2120; 135: 1054552 e 1054839 -> 2210; 136: 1054619 -> 4240).
+    # Decisao: cada vendedor fica sob o supervisor principal (o de todos os outros clientes dele) e as lojas seguem com quem visita.
     supervisor_do_vendedor:
       "107": "2120"
+      "120": "2130"
+      "128": "2220"
+      "129": "2220"
+      "135": "2220"
+      "136": "2310"
 
   # D-51 (02/10/2026, Douglas): o cadastro de nomes passou a ser a Estrutura de Clientes da pasta compartilhada (a mesma
   # que o Gerencial lê; vale a de data mais recente no nome). Medido antes: as 2.973 lojas da rota com o MESMO nome do
@@ -262,13 +270,19 @@ calendario:
     - {nome: S2, de: 8, ate: 14}
     - {nome: S3, de: 15, ate: 21}
     - {nome: S4, de: 22, ate: 31}
+  # D-79 (01/12/2026, Douglas): mês com MENOS semanas de rota = as primeiras de `semanas_do_mes`, na ordem. A última delas vai até o
+  # fim do mês (dez/26: rota de 01 a 18/12, S3 até 31/12). O mês listado aqui precisa de pesos próprios em `metas_sellin.pesos_por_mes`.
+  semanas_por_mes:
+    "2026-12": [S1, S2, S3]
 
 metas_sellin:                       # D-44 (22/09/2026) · meta do sell-in = orçado do mês (lojas da rota) repartido pelas semanas
   # PESOS EM DISCUSSÃO COM O TIME: para mudar, editar os números abaixo e rodar `python run_rota.py` de novo (nada no código).
   # Um peso por semana de `calendario.semanas_do_mes`, em %, somando 100 — senão o pipeline ABORTA.
   # Meta da semana = orçado × peso da semana. Meta até a data = orçado × soma dos pesos até a semana do dia, contada inteira.
   pesos: {S1: 30, S2: 30, S3: 20, S4: 20}
-  pesos_por_mes: {}                 # exceção de um mês, ex.: {"2026-12": {S1: 40, S2: 30, S3: 20, S4: 10}}
+  pesos_por_mes:                    # exceção de um mês, ex.: {"2026-12": {S1: 40, S2: 30, S3: 20, S4: 10}}
+    # D-79 (01/12/2026, Douglas): dez/26 só até a S3 (`calendario.semanas_por_mes`); pesos definidos por ele: 40/40/20
+    "2026-12": {S1: 40, S2: 40, S3: 20}
   # D-52 (02/10/2026): de onde vem o "orçado" de cada loja da rota.
   #   metas = arquivo de metas da pasta compartilhada (`fontes.metas`, o mesmo do Gerencial); mês que não estiver no arquivo
   #           usa o orçado do BI daquele mês, com AVISO
@@ -285,7 +299,8 @@ regras:                             # D-02: regras do protótipo 2 (conferidas e
     # D-32 (18/09/2026): dias em que o evento NÃO conta como visita (a linha fica na FATO_VISITA, marcada em DIA_NAO_CONTA).
     # Valores aceitos: segunda, terca, quarta, quinta, sexta, sabado, domingo e feriado (= as datas de `calendario.feriados`).
     # Para rever a regra basta editar a lista: [] = todo dia conta; [sabado, domingo] = feriado volta a contar.
-    dias_que_nao_contam: [sabado, domingo, feriado]
+    # D-80 (01/12/2026, Douglas): SÁBADO passa a contar como visita (há vendedores que fazem rota aos sábados); vale para todos os meses.
+    dias_que_nao_contam: [domingo, feriado]
   nome_cliente:
     # D-38 (18/09/2026): de onde vem o nome da loja, em ordem de prioridade — vale a primeira fonte que tiver o nome.
     # clientes = Estrutura de Clientes_AAAAMMDD.xlsx da pasta compartilhada (D-51; nome cortado em 35 caracteres na origem)

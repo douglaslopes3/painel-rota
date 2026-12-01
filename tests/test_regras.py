@@ -105,12 +105,13 @@ def test_nome_da_loja_segue_a_precedencia_do_config():
         CFG["regras"]["nome_cliente"]["precedencia"] = antes
 
 
-def test_evento_em_fim_de_semana_nao_conta_como_visita():
-    """D-32 (config: sabado, domingo, feriado). 10/10/2026 é sábado, 11/10 é domingo, 13/10 é terça (12/10 é feriado no config desde a D-60)."""
+def test_evento_em_domingo_nao_conta_como_visita_e_sabado_conta():
+    """D-32, revista na D-80 (01/12/2026: config domingo, feriado; sábado CONTA). 10/10/2026 é sábado, 11/10 é domingo, 13/10 é terça
+    (12/10 é feriado no config desde a D-60)."""
     v = visitas.gerar(_ci([("AAA", "1", "2026-10-10 09:00", "CHECKIN"), ("AAA", "1", "2026-10-10 09:30", "CHECKOUT"),
                            ("AAA", "2", "2026-10-11 09:00", "CHECKIN"), ("AAA", "3", "2026-10-13 09:00", "CHECKIN")]))
-    assert len(v) == 3 and list(v.sort_values("DATA").CONTA_COMO_VISITA) == [False, False, True]      # a linha fica, só não conta
-    assert list(v.sort_values("DATA").DIA_NAO_CONTA) == [True, True, False]
+    assert len(v) == 3 and list(v.sort_values("DATA").CONTA_COMO_VISITA) == [True, False, True]       # a linha do domingo fica, só não conta
+    assert list(v.sort_values("DATA").DIA_NAO_CONTA) == [False, True, False]
 
 
 def test_feriado_nao_conta_e_a_lista_do_config_muda_a_regra():
@@ -398,6 +399,32 @@ def test_pesos_do_sellin_mal_declarados_abortam():
     assert _aborta(lambda: _com_cfg("calendario", "semanas_do_mes", buraco, calendario.conferir_config))
     assert _com_cfg("metas_sellin", "pesos_por_mes", {"2026-10": {"S1": 40, "S2": 30, "S3": 20, "S4": 10}},
                     lambda: calendario.pesos("2026-10")) == {"S1": 40.0, "S2": 30.0, "S3": 20.0, "S4": 10.0}
+
+
+def test_d79_mes_so_ate_a_s3():
+    """D-79 (01/12/2026): dez/26 so ate a S3 (`calendario.semanas_por_mes`). A rota sem S4 nao aborta, a S3 vai ao fim do mes,
+    os pesos do mes sao S1..S3; semana fora da ordem ou mes sem pesos proprios abortam; os outros meses seguem com S1..S4."""
+    dez = pd.DataFrame({"ANO_MES": "2026-12", "COD_CLIENTE": ["1", "2", "3", "4"],
+                        "DATA_ROTA": [T("2026-12-01"), T("2026-12-08"), T("2026-12-14"), T("2026-12-18")],
+                        "SEMANA_ROTA": pd.array(["S1", "S2", "S3", "S3"], dtype="string")})
+    def com(fn):
+        return _com_cfg("calendario", "semana", "semana_do_gui", lambda: _com_cfg("calendario", "semana_pelo_arquivo", True, fn))
+    try:
+        fx = com(lambda: calendario.definir_pela_rota(dez))
+        assert [(f["nome"], f["de"], f["ate"]) for f in fx["2026-12"]] == [("S1", 1, 6), ("S2", 7, 13), ("S3", 14, 31)]
+        assert com(lambda: calendario.semana_da_data(pd.Series([T("2026-12-22"), T("2026-12-31")])).tolist()) == ["S3", "S3"]
+    finally:
+        calendario._FAIXAS_ARQUIVO.clear()
+    sem_cfg = lambda: _com_cfg("calendario", "semanas_por_mes", {}, lambda: com(lambda: calendario.definir_pela_rota(dez)))
+    assert _aborta(sem_cfg)                                                    # sem a excecao, a rota sem S4 aborta (como antes)
+    calendario._FAIXAS_ARQUIVO.clear()
+    assert [(f["nome"], f["de"], f["ate"]) for f in _com_cfg("calendario", "semana", "faixa_do_mes", lambda: calendario.faixas_mes("2026-12"))] == \
+        [("S1", 1, 7), ("S2", 8, 14), ("S3", 15, 31)]
+    assert calendario.pesos("2026-12") == {"S1": 40.0, "S2": 40.0, "S3": 20.0} and calendario.nomes_mes("2026-11") == ["S1", "S2", "S3", "S4"]
+    assert _aborta(lambda: _com_cfg("calendario", "semanas_por_mes", {"2026-12": ["S1", "S3"]}, calendario.conferir_config))
+    assert _aborta(lambda: _com_cfg("calendario", "semanas_por_mes", {"2027-01": ["S1", "S2", "S3"]}, calendario.conferir_config))
+    assert _aborta(lambda: _com_cfg("metas_sellin", "pesos_por_mes", {"2026-12": {"S1": 30, "S2": 30, "S3": 20, "S4": 20}}, calendario.conferir_config))
+    assert painel._pesos_do_dia(calendario.pesos("2026-12"), "S3") == (20.0, 100.0)
 
 
 # sell-in sintetico: orcado das lojas 1..5 (a 99 esta fora da rota e nao entra), faturado com uma devolucao, carteira de hoje
