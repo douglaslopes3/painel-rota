@@ -149,7 +149,7 @@ def preparar(m: dict[str, pd.DataFrame], lojas: pd.DataFrame, ate: pd.Timestamp,
 
 def _por_categoria(L: pd.DataFrame, si: dict, mes: str) -> dict | None:
     """P-21 (24/11/2026): por vendedor da rota × categoria, o faturado do mês POR DIA (receita e kg), a carteira (foto) e a meta do
-    mês (R$ e kg). A tela soma os dias até o corte e divide (preço = R$ ÷ kg em cada nível). None = layout sem categoria/kg."""
+    mês (R$ e kg). A tela soma os dias até o corte e divide (preço = R$ ÷ kg em cada nível). None = faturado sem kg."""
     if "CATEGORIA" not in si["faturado"] or "PESO" not in si["faturado"]:
         return None
     donos = L[["COD_CLIENTE", "COD_VENDEDOR"]].drop_duplicates("COD_CLIENTE")

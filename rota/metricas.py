@@ -197,7 +197,7 @@ def sellin(L: pd.DataFrame, si: dict | None, dias, meta_pct: float, com_carteira
     # D-52: o orçado vem do arquivo de metas compartilhado ("meta", posto pelo pipeline) quando o mês está nele; senão, do BI
     orc = si["meta"] if "meta" in si else si["cliente"]
     cli = orc[["COD_CLIENTE", "ORCADO"] + (["ORCADO_KG"] if "ORCADO_KG" in orc else [])].merge(donos, on="COD_CLIENTE")   # a loja é do vendedor da ROTA
-    tem_kg = "PESO" in si["faturado"]                                                           # P-21: kg só no layout novo (D-73)
+    tem_kg = "PESO" in si["faturado"]                                                           # P-21: kg do faturado (D-73)
     fat = si["faturado"].loc[si["faturado"]["DATA_FATURAMENTO"].isin(dias), ["COD_CLIENTE", "RECEITA"] + (["PESO"] if tem_kg else [])].merge(donos, on="COD_CLIENTE")
     por_loja = fat.groupby([por, "COD_CLIENTE"])["RECEITA"].sum()
     out = base.join(cli.groupby(por)["ORCADO"].sum().rename("ORCADO_SI"))

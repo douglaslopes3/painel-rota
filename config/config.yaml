@@ -134,48 +134,40 @@ fontes:
       "Cliente": NOME_CLIENTE
 
   sellin:                           # D-42 (22/09/2026) · P-16 · exports do BI (sell-in). D-71: fonte ÚNICA de pedido, faturado e carteira
-    pasta: bases/SellIn
-    # D-60 (07/10/2026, Douglas): os exports ficam TODOS nesta pasta, com o mês no fim do nome: `<arquivo>_AAAAMM.xlsx`
-    # (ex.: "Projeto Rota_202610.xlsx", "Proejto Rota Faturado_202609.xlsx"). Arquivo SEM o mês no nome é IGNORADO (contado no log).
-    # O mês do nome tem de ser o mês do conteúdo (senão aborta). Por mês: `cliente` e `faturado` são exigidos; `carteira` só existe
-    # no mês vigente (carteira = pedidos em aberto HOJE) — mês sem ela fica com carteira vazia. Substitui as subpastas da D-45.
-    padrao_mes: '^(?P<base>.+)_(?P<mes>\d{6})\.xlsx$'
-    # D-73 (24/11/2026, Douglas): layout NOVO = 2 exports por pedido × categoria × material, com kg e LY. `antigo` = os 3 arquivos
-    # abaixo (`arquivos`, Projeto Rota + Faturado + Carteira), que continuam na pasta e voltam trocando esta linha.
-    layout: novo
-    novo:
-      pasta: bases/SellIn/Novas bases
-      arquivos:
-        faturado:                   # 1 linha = pedido × data de faturamento × categoria × material. LY = linhas PRÓPRIAS, com a data
-          padrao: '^Faturado_(?P<mes>\d{6})\.xlsx$'   # do ano anterior e o "Ano mês" deste ano; nenhuma linha traz os dois
-          chave: [PEDIDO, DATA_FATURAMENTO, CATEGORIA, MATERIAL]
-          colunas:
-            "Ano mês": ANO_MES
-            "Numero Pedido": PEDIDO
-            "Data Pedido": DATA_PEDIDO
-            "Data Faturamento": DATA_FATURAMENTO
-            "Cód. cliente": COD_CLIENTE
-            "Desc. categoria": CATEGORIA
-            "Cód. material": MATERIAL
-            "Receita Líquida": RECEITA
-            "Peso Líquido": PESO
-            "Receita Líquida LY": RECEITA_LY
-            "Peso Líquido LY": PESO_LY
-          valores: [RECEITA, PESO, RECEITA_LY, PESO_LY]   # "Preço Médio" não é lido: preço = receita ÷ kg em cada nível
-        carteira:                   # 1 linha = pedido em aberto × categoria × material; a data do nome é a da FOTO (export).
-          padrao: '^Carteira_(?P<data>\d{8})\.xlsx$'   # Vale a foto mais recente, no mês dela; as outras ficam na pasta, ignoradas
-          so_mes_vigente: true
-          chave: [PEDIDO, CATEGORIA, MATERIAL]
-          colunas:
-            "Ano mês": ANO_MES
-            "Numero Pedido": PEDIDO
-            "Data Pedido": DATA_PEDIDO
-            "Cód. cliente": COD_CLIENTE
-            "Desc. categoria": CATEGORIA
-            "Cód. material": MATERIAL
-            "Receita Líquida Carteira Total": CARTEIRA
-            "Peso Carteira Total": PESO_CARTEIRA
-          valores: [CARTEIRA, PESO_CARTEIRA]
+    # D-73 (24/11/2026): 2 exports por pedido × categoria × material, com kg e LY. D-82 (01/12/2026, Douglas): o layout antigo
+    # (3 arquivos: Projeto Rota + Faturado + Carteira, com o mês no nome) e a chave `layout` saíram do código e da pasta.
+    pasta: bases/SellIn/Novas bases
+    arquivos:
+      faturado:                   # 1 linha = pedido × data de faturamento × categoria × material. LY = linhas PRÓPRIAS, com a data
+        padrao: '^Faturado_(?P<mes>\d{6})\.xlsx$'   # do ano anterior e o "Ano mês" deste ano; nenhuma linha traz os dois
+        chave: [PEDIDO, DATA_FATURAMENTO, CATEGORIA, MATERIAL]
+        colunas:
+          "Ano mês": ANO_MES
+          "Numero Pedido": PEDIDO
+          "Data Pedido": DATA_PEDIDO
+          "Data Faturamento": DATA_FATURAMENTO
+          "Cód. cliente": COD_CLIENTE
+          "Desc. categoria": CATEGORIA
+          "Cód. material": MATERIAL
+          "Receita Líquida": RECEITA
+          "Peso Líquido": PESO
+          "Receita Líquida LY": RECEITA_LY
+          "Peso Líquido LY": PESO_LY
+        valores: [RECEITA, PESO, RECEITA_LY, PESO_LY]   # "Preço Médio" não é lido: preço = receita ÷ kg em cada nível
+      carteira:                   # 1 linha = pedido em aberto × categoria × material; a data do nome é a da FOTO (export).
+        padrao: '^Carteira_(?P<data>\d{8})\.xlsx$'   # Vale a foto mais recente, no mês dela; as outras ficam na pasta, ignoradas
+        so_mes_vigente: true
+        chave: [PEDIDO, CATEGORIA, MATERIAL]
+        colunas:
+          "Ano mês": ANO_MES
+          "Numero Pedido": PEDIDO
+          "Data Pedido": DATA_PEDIDO
+          "Cód. cliente": COD_CLIENTE
+          "Desc. categoria": CATEGORIA
+          "Cód. material": MATERIAL
+          "Receita Líquida Carteira Total": CARTEIRA
+          "Peso Carteira Total": PESO_CARTEIRA
+        valores: [CARTEIRA, PESO_CARTEIRA]
     # D-78 (26/11/2026, Douglas): o "Ano mês" da carteira do BI é a PREVISÃO DE FATURAMENTO do pedido. No painel de um mês só entra
     # (receita, kg, preço, positivação, categorias, equipe, lojas) a carteira com previsão no próprio mês ou antes (pedido em aberto
     # com previsão vencida continua contando); a de meses seguintes fica fora da conta e aparece à parte (selo do mês na aba Lojas,
@@ -186,56 +178,9 @@ fontes:
     # (descartada, com o texto guardado no staging-json). Linha que não é dado nem rodapé ABORTA.
     rotulo_total: Total
     prefixo_filtros: "Filtros aplicados"
-    arquivos:
-      cliente:                      # 1 linha = 1 cliente no mês, com a hierarquia N1–N4 do BI
-        arquivo: Projeto Rota.xlsx
-        chave: [COD_CLIENTE]
-        colunas:
-          "Ano mês": ANO_MES
-          "Cód. cliente": COD_CLIENTE
-          "Cliente": NOME_CLIENTE
-          "Bandeira cliente": BANDEIRA
-          "Cidade": CIDADE
-          "Nome Head Vendas (N1)": N1_BI
-          "Nome Gerente Vendas (N2)": N2_BI
-          "Nome Executivo Vendas (N3)": N3_BI
-          "Nome Vendedor Novo (N4)": N4_BI            # "RODRIGO MATOS (128)": o código entre parênteses vira COD_VENDEDOR
-          "Receita Líquida Orçamento": ORCADO
-          "Receita Líquida Carteira Total": CARTEIRA
-          "Receita Líquida": RECEITA
-          "Receita Líquida LY": RECEITA_LY
-        valores: [ORCADO, CARTEIRA, RECEITA, RECEITA_LY]
-      carteira:                     # 1 linha = 1 pedido em aberto (pode ser de mês anterior) · D-60: só no mês vigente
-        arquivo: Projeto Rota Carteira.xlsx
-        so_mes_vigente: true
-        chave: [PEDIDO]
-        colunas:
-          "Ano mês": ANO_MES
-          "Número pedido": PEDIDO
-          "Data Pedido": DATA_PEDIDO
-          "Cód. cliente": COD_CLIENTE
-          "Receita Líquida Carteira Total": CARTEIRA
-        valores: [CARTEIRA]
-      faturado:                     # 1 linha = 1 pedido × data de faturamento (faturamento parcial = várias linhas); negativos entram como vêm
-        arquivo: Proejto Rota Faturado.xlsx      # nome como exportado (com a grafia "Proejto")
-        chave: [PEDIDO, DATA_FATURAMENTO]
-        colunas:
-          "Ano mês": ANO_MES
-          "Numero Pedido": PEDIDO
-          "Data Pedido": DATA_PEDIDO
-          "Data Faturamento": DATA_FATURAMENTO
-          "Cód. cliente": COD_CLIENTE
-          "Receita Líquida": RECEITA
-        valores: [RECEITA]
-    # Conferências entre os 3 arquivos, por cliente (diferença vira AVISO + lista em data/rota/quality/, não aborta:
-    # arquivos tirados em momentos diferentes divergem no que faturou entre um export e outro)
-    conferir:
-      - {detalhe: carteira, coluna: CARTEIRA, contra: CARTEIRA}
-      - {detalhe: faturado, coluna: RECEITA, contra: RECEITA}
 
   # D-52 (02/10/2026, Douglas): META do sell-in por loja = arquivo de metas da pasta compartilhada, o MESMO do Gerencial
-  # (D-74/D-87 de lá). Regras do leitor iguais às do Gerencial (rota/extract/metas.py). O orçado do export do BI fica só
-  # como CONFERÊNCIA (aviso + lista em quality/). Ver `metas_sellin.fonte`.
+  # (D-74/D-87 de lá). Regras do leitor iguais às do Gerencial (rota/extract/metas.py). É a única fonte do orçado (D-82).
   metas:
     pasta: "../../bases compartilhadas"
     padroes_aceitos: ["Metas_*.xlsx", "Metas_*.xlsm"]
@@ -283,11 +228,8 @@ metas_sellin:                       # D-44 (22/09/2026) · meta do sell-in = or�
   pesos_por_mes:                    # exceção de um mês, ex.: {"2026-12": {S1: 40, S2: 30, S3: 20, S4: 10}}
     # D-79 (01/12/2026, Douglas): dez/26 só até a S3 (`calendario.semanas_por_mes`); pesos definidos por ele: 40/40/20
     "2026-12": {S1: 40, S2: 40, S3: 20}
-  # D-52 (02/10/2026): de onde vem o "orçado" de cada loja da rota.
-  #   metas = arquivo de metas da pasta compartilhada (`fontes.metas`, o mesmo do Gerencial); mês que não estiver no arquivo
-  #           usa o orçado do BI daquele mês, com AVISO
-  #   bi    = `Receita Líquida Orçamento` do export do BI (regra da D-44; deixa de fora as lojas que o export não traz)
-  fonte: metas
+  # D-52 (02/10/2026): o "orçado" de cada loja da rota vem do arquivo de metas da pasta compartilhada (`fontes.metas`, o mesmo
+  # do Gerencial). Mês fora do arquivo fica SEM orçado, com aviso. D-82: a opção `fonte: bi` (orçado do export antigo) saiu.
 
 regras:                             # D-02: regras do protótipo 2 (conferidas em 100% dos casos contra os dados embutidos nele)
   visita:

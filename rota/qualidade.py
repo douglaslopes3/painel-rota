@@ -51,13 +51,9 @@ def gerar(m: dict[str, pd.DataFrame], L: pd.DataFrame, contagens: dict, problema
     fora_j = pr[pr["VALIDO"] & ~pr["NA_JANELA_DA_ROTA"]][["PEDIDO", "COD_CLIENTE", "NOME_CLIENTE", "DATA_EMISSAO", "DATA_ROTA", "SITUACAO", "VALOR", "COD_VENDEDOR_ROTA"]]
     _csv(fora_j, "pedidos_de_clientes_da_rota_fora_da_janela.csv")
 
-    if sellin:                                     # D-42: sell-in do BI, só conferido (nenhum indicador usa ainda)
+    if sellin:                                     # D-42: sell-in do BI, clientes contra a rota
         n["sellin_fora_da_rota"] = _csv(sellin["_fora_da_rota"], "sellin_clientes_fora_da_rota.csv")
         n["sellin_rota_sem_bi"] = _csv(sellin["_rota_sem_bi"], "sellin_lojas_da_rota_sem_sellin.csv")
-        n["sellin_vendedor_diferente"] = _csv(sellin["_vendedor_diferente"], "sellin_vendedor_diferente_da_rota.csv")
-        n["sellin_diferencas"] = _csv(sellin["_diferencas"], "sellin_diferencas_entre_arquivos.csv")
-        if sellin.get("_orcado_bi_x_metas") is not None:      # D-52
-            n["sellin_orcado_bi_x_metas"] = _csv(sellin["_orcado_bi_x_metas"], "sellin_orcado_bi_x_arquivo_de_metas.csv")
     mins = fv["MINUTOS_EM_LOJA"].dropna()
     linhas = [
         f"# Relatório de qualidade · execução {EXECUCAO_ID}", "",
@@ -84,20 +80,11 @@ def gerar(m: dict[str, pd.DataFrame], L: pd.DataFrame, contagens: dict, problema
     ]
     if sellin:
         linhas += [
-            "", "## 6. Sell-in (BI) — só conferido, fora dos indicadores (D-42)", "",
+            "", "## 6. Sell-in (BI) — chaves contra a rota", "",
             f"- Clientes no BI: {sellin['clientes_bi']:,}; lojas da rota no BI: **{sellin['lojas_rota_no_bi']:,} de {sellin['lojas_rota']:,}** → sem sell-in: `sellin_lojas_da_rota_sem_sellin.csv`.",
             f"- Clientes do BI FORA da rota: **{sellin['clientes_bi_fora_da_rota']:,}** (receita R$ {sellin['receita_fora_da_rota']:,.2f}) → `sellin_clientes_fora_da_rota.csv`.",
-            f"- Vendedor do BI diferente do vendedor da rota: **{sellin['vendedor_diferente']:,}** loja(s) → `sellin_vendedor_diferente_da_rota.csv`.",
-            f"- Vendedores do BI fora do de-para: {sellin['vendedores_bi_fora_do_depara'] or 'nenhum'}.",
-            f"- Diferenças por cliente entre os 3 arquivos: **{n['sellin_diferencas']:,}** → `sellin_diferencas_entre_arquivos.csv`.",
+            f"- Orçado das lojas da rota (arquivo de metas, D-52): R$ {sellin.get('orcado_lojas_rota_metas', 0):,.2f}.",
         ]
-        if "sellin_orcado_bi_x_metas" in n:
-            linhas += [
-                f"- Orçado (D-52): vem do arquivo de metas compartilhado. Lojas da rota: R$ {sellin.get('orcado_lojas_rota_metas', 0):,.2f} "
-                f"pelo arquivo × R$ {sellin.get('orcado_lojas_rota_bi', 0):,.2f} pelo export do BI.",
-                f"- Clientes do export com orçado do BI diferente do arquivo de metas: **{n['sellin_orcado_bi_x_metas']:,}** → "
-                "`sellin_orcado_bi_x_arquivo_de_metas.csv`.",
-            ]
     (PASTA_QUALITY / "relatorio_qualidade.md").write_text("\n".join(linhas) + "\n", encoding="utf-8")
     log(f"relatorio de qualidade e {len(list(PASTA_QUALITY.glob('*.csv')))} listas de excecao -> {PASTA_QUALITY.name}/", "ok")
     return n

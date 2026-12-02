@@ -8,11 +8,8 @@ O que está marcado **A PREENCHER** depende de informação que só o Douglas te
 1. **Extrair do Mercanet**, sempre o mês corrente ACUMULADO (do dia 1 até hoje), nunca só o dia:
    - timeline de check-in/check-out → salvar como `bases/Mercanet/Mercanet_AAAA-MM.csv` (ex.: `Mercanet_2026-10.csv`), no lugar do arquivo do mesmo mês
    - ~~consulta de pedidos do canal Atacado (`bases/Pedidos/Pedidos_AAAA-MM.csv`)~~ **não precisa mais (D-71, 23/11/2026)**: o pedido vem do BI
-   - **D-73 (layout novo, `fontes.sellin.layout: novo`):** 2 exports em `bases/SellIn/Novas bases/`: `Faturado_AAAAMM.xlsx` (por mês, com receita, kg e LY) e `Carteira_AAAAMMDD.xlsx` (foto do dia; vale a mais recente). Filtro: o mesmo nos dois (ver P-23 sobre o Tipo mercado). O layout antigo, abaixo, só vale com `layout: antigo`.
-   - sell-in no BI (D-42), os 3 exports em sequência, com o mesmo filtro, salvos em `bases/SellIn/` com o MÊS NO FIM DO NOME (D-60):
-     `Projeto Rota_AAAAMM.xlsx`, `Projeto Rota Carteira_AAAAMM.xlsx` e `Proejto Rota Faturado_AAAAMM.xlsx` (ex.: `Projeto Rota_202610.xlsx`).
-     Arquivo sem o mês no nome é ignorado. A carteira só existe no mês vigente (sem eles o painel sai, com aviso)
-     (D-44/D-71: são a fonte ÚNICA de pedido, faturado e carteira; sem nenhum export do BI o pipeline ABORTA)
+   - **sell-in no BI (D-73):** 2 exports em `bases/SellIn/Novas bases/`: `Faturado_AAAAMM.xlsx` (por mês, com receita, kg e LY) e `Carteira_AAAAMMDD.xlsx` (foto do dia; vale a mais recente). Filtro: o mesmo nos dois (ver P-23 sobre o Tipo mercado).
+     São a fonte ÚNICA de pedido, faturado e carteira (D-71): sem nenhum export do BI o pipeline ABORTA.
    - **A PREENCHER:** caminho de menu de cada consulta e os filtros exatos (período, canal, usuários). Atenção à P-03: conferir
      se a consulta de check-ins tem filtro de usuário/equipe que deixa vendedores de fora.
 2. **Substituir, nunca somar.** O arquivo novo entra no lugar do antigo, com o mesmo nome. Se quiser guardar o antigo, mova para
@@ -75,11 +72,10 @@ do head também para `Gerencial\Dashboard - Full\Painel_Rota.html`, ao lado do `
    ficam ao lado, com o nome delas. Dois arquivos do MESMO mês na mesma pasta abortam (D-13).
    **Filtro de data do Mercanet (01/12/2026): a data final tem de ser o dia SEGUINTE ao último que se quer** (para trazer 30/11, filtrar
    até 01/12). Na extração de fechamento, ir até o dia 1º do mês seguinte; senão o último dia do mês fica sem check-in.
-3. **Layout novo (D-73, em uso):** `bases/SellIn/Novas bases/Faturado_AAAAMM.xlsx` (um por mês, **inclusive o mês novo desde o dia 1**: traz o LY;
-   sem ele o pipeline aborta) e `Carteira_AAAAMMDD.xlsx` (data da foto). Layout antigo, só se `fontes.sellin.layout: antigo`: sell-in do mês novo em `bases/SellIn/` com o mês no nome (`Projeto Rota_AAAAMM.xlsx`, `Projeto Rota Carteira_AAAAMM.xlsx`,
-   `Proejto Rota Faturado_AAAAMM.xlsx`, D-60). Os do mês anterior ficam ao lado; a carteira do mês anterior pode sair da pasta.
-4. **Dia 5 do mês seguinte:** reextrair o mês fechado UMA vez — check-ins e pedidos do mês inteiro (substituindo os arquivos do mês
-   fechado) e os exports `Projeto Rota_AAAAMM.xlsx` e `Proejto Rota Faturado_AAAAMM.xlsx` com o filtro "Ano mês" do mês fechado (D-60).
+3. **Sell-in (D-73):** `bases/SellIn/Novas bases/Faturado_AAAAMM.xlsx` (um por mês, **inclusive o mês novo desde o dia 1**: traz o LY;
+   sem ele o pipeline aborta) e `Carteira_AAAAMMDD.xlsx` (data da foto). A foto de carteira anterior pode sair da pasta (é ignorada).
+4. **Dia 5 do mês seguinte:** reextrair o mês fechado UMA vez — check-ins do mês inteiro (substituindo o arquivo do mês
+   fechado) e o `Faturado_AAAAMM.xlsx` com o filtro "Ano mês" do mês fechado.
    Depois disso o mês fechado não é mais tocado.
 5. Lojas novas da rota → o nome vem da `Estrutura de Clientes_AAAAMMDD.xlsx` mais recente em `PAINÉIS - SCORECARDS/bases compartilhadas/` (D-51). Se faltar alguma, o log avisa quantas: atualizar a Estrutura (export do BI).
 6. Feriados do mês → `calendario.feriados` no config (feriado não conta como visita, D-32).
@@ -87,9 +83,7 @@ do head também para `Gerencial\Dashboard - Full\Painel_Rota.html`, ao lado do `
 7. Vendedor que saiu → data na coluna `ENCERRADA EM` do de-para (a posição fica lá, para os meses fechados). Vendedor novo → linha nova
    no de-para e no filtro N4 dos exports do BI.
 
-**Mês acabou e a rota do mês novo não chegou (D-66):** deixar as bases do mês novo em `_versoes/` (check-ins, pedidos e o `Projeto Rota_AAAAMM.xlsx` do mês novo), salvar a carteira mais recente com o sufixo do mês que acabou (ela não tem mês: é a foto do dia; a antiga vai para
-`bases/SellIn/_versoes/`) e declarar `painel.mes_corrente_ate: "AAAA-MM-último dia"` no config. Avisos esperados nesse período: `painel.mes_corrente_ate: mes corrente vai ate …`, `os 3 arquivos nao cobrem os mesmos meses` e `carteira x cliente … CARTEIRA diferente` (o export de cliente do mês que acabou vem com a coluna de carteira vazia). Quando a rota chegar: voltar ou
-reextrair as bases do mês novo, ter também o `Proejto Rota Faturado_AAAAMM.xlsx` (cada mês exige cliente e faturado) e pôr `null` em `mes_corrente_ate`.
+**Mês acabou e a rota do mês novo não chegou (D-66):** deixar o `Mercanet_AAAA-MM.csv` e o `Faturado_AAAAMM.xlsx` do mês novo fora da pasta (numa subpasta `_versoes/`, que não é lida) e declarar `painel.mes_corrente_ate: "AAAA-MM-último dia"` no config. Quando a rota chegar: voltar ou reextrair as bases do mês novo e pôr `null` em `mes_corrente_ate`.
 
 No painel, o seletor "Mês" mostra o mês em andamento e os últimos 12 meses fechados (`painel.meses_fechados`).
 

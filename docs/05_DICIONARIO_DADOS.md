@@ -75,22 +75,12 @@ de login nem de lojas na rota corrente e continua no de-para para os meses fecha
 
 ## Sell-in do BI (`sellin.py`) — D-42
 
-Três exports do BI em `bases/SellIn/` (nomes em `fontes.sellin.arquivos`). Rodapé (`Total`, linha em branco, `Filtros aplicados…`)
-sai dos dados: o `Total` é o gabarito (soma das linhas tem de bater) e o texto dos filtros fica no JSON do staging. Linha que não é
-dado nem rodapé, chave repetida ou arquivo truncado abortam. `COD_CLIENTE` sem zeros à esquerda; `ANO_MES` no formato `2026-09`.
-
-| Arquivo | Grão (chave) | Colunas no staging |
-|---|---|---|
-| `cliente` | 1 cliente no mês (`COD_CLIENTE`) | `ANO_MES`, `COD_CLIENTE`, `NOME_CLIENTE`, `BANDEIRA`, `CIDADE`, `N1_BI`…`N4_BI` (texto do BI, ex.: `RODRIGO MATOS (128)`), `COD_VENDEDOR` (o número entre parênteses do N4), `ORCADO`, `CARTEIRA`, `RECEITA`, `RECEITA_LY` |
-| `carteira` | 1 pedido em aberto (`PEDIDO`) | `ANO_MES`, `PEDIDO`, `DATA_PEDIDO`, `COD_CLIENTE`, `CARTEIRA` |
-| `faturado` | 1 pedido × data de faturamento (`PEDIDO`, `DATA_FATURAMENTO`) | `ANO_MES`, `PEDIDO`, `DATA_PEDIDO`, `DATA_FATURAMENTO`, `COD_CLIENTE`, `RECEITA` (negativos entram como vêm) |
-
-Valores em Receita Líquida (não é o `Valor total do pedido` do Mercanet). O pedido do BI não casa com o do Mercanet: ligação só por cliente.
-D-45: a raiz de `bases/SellIn/` é o mês corrente; cada subpasta `AAAA-MM` é um mês fechado (os mesmos 3 arquivos, filtrados naquele mês);
-`carregar()` devolve `{mês: {cliente, carteira, faturado}}`.
-
-**Layout novo (D-73, em uso desde 24/11/2026, `fontes.sellin.layout: novo`)** — 2 exports em `bases/SellIn/Novas bases/`; o layout antigo
-acima segue lido com `layout: antigo`.
+Dois exports do BI em `bases/SellIn/Novas bases/` (D-73; padrões em `fontes.sellin.arquivos`). Rodapé (`Total`, linha em branco,
+`Filtros aplicados…`) sai dos dados: o `Total` é o gabarito (soma das linhas tem de bater) e o texto dos filtros fica no JSON do staging.
+Linha que não é dado nem rodapé, chave repetida ou arquivo truncado abortam. `COD_CLIENTE` sem zeros à esquerda; `ANO_MES` no formato
+`2026-09`. Valores em Receita Líquida; o pedido do BI não casa com o do Mercanet (ligação só por cliente). `carregar()` devolve
+`{mês: {cliente, carteira, faturado, faturado_ly}}`. D-82 (01/12/2026): o layout antigo (3 arquivos `Projeto Rota`, `Projeto Rota Carteira`,
+`Proejto Rota Faturado`) saiu do código.
 
 | Arquivo | Grão (chave) | Colunas no staging |
 |---|---|---|

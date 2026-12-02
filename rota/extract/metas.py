@@ -125,15 +125,3 @@ def carregar(forcar: bool = False) -> tuple[pd.DataFrame | None, dict]:
             dono[am] = arq.name
         partes.append(d)
     return pd.concat(partes, ignore_index=True), {"arquivos": [a.name for a in arqs], "meses": sorted(dono)}
-
-
-def conferir_bi(meta_mes: pd.DataFrame, cli_bi: pd.DataFrame, tolerancia: float = 0.01) -> tuple[list[str], pd.DataFrame]:
-    """Só MEDE: orçado do export do BI × meta do arquivo, nos clientes do export. Diferença vira aviso + lista (não aborta)."""
-    j = (cli_bi[["COD_CLIENTE", "ORCADO"]].groupby("COD_CLIENTE")["ORCADO"].sum().rename("ORCADO_BI").to_frame()
-         .join(meta_mes.groupby("COD_CLIENTE")["ORCADO"].sum().rename("META_ARQUIVO"), how="left").fillna(0.0))   # P-21: meta por categoria
-    dif = j[(j["ORCADO_BI"] - j["META_ARQUIVO"]).abs() > tolerancia]
-    avisos = []
-    if len(dif):
-        avisos.append(f"orcado do BI x arquivo de metas: {len(dif)} cliente(s) com diferenca (soma "
-                      f"{(dif['ORCADO_BI'] - dif['META_ARQUIVO']).sum():,.2f}) — vale o arquivo de metas; algum dos dois foi revisado?")
-    return avisos, dif.reset_index()

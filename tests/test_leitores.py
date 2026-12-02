@@ -27,8 +27,6 @@ from rota.utils import texto as T  # noqa: E402
 from rota.utils.config import CFG, RAIZ  # noqa: E402
 
 TMP = Path(tempfile.mkdtemp(prefix="rota_testes_"))
-# D-73: os testes do sell-in foram escritos para os 3 arquivos (layout antigo); o layout novo tem testes proprios (_novo)
-CFG["fontes"]["sellin"]["layout"] = "antigo"
 
 
 def aborta(fn, *a) -> bool:
@@ -302,87 +300,7 @@ def test_rota_com_codigo_do_vendedor():
     assert aborta(rota_mensal.ler_arquivo, a)                                # coluna presente tem de vir completa
 
 
-# ------------------------------------------------------------------ sell-in do BI (D-42)
-_FILTRO = "Filtros aplicados:\nAno mês é 2026/09"
-_CAB_SI_CART = ["Ano mês", "Número pedido", "Data Pedido", "Cód. cliente", "Receita Líquida Carteira Total"]
-_CAB_SI_CLI = ["Ano mês", "Cód. cliente", "Cliente", "Bandeira cliente", "Cidade", "Nome Head Vendas (N1)", "Nome Gerente Vendas (N2)",
-               "Nome Executivo Vendas (N3)", "Nome Vendedor Novo (N4)", "Receita Líquida Orçamento", "Receita Líquida Carteira Total",
-               "Receita Líquida", "Receita Líquida LY"]
-
-
-def _xlsx(nome: str, cab: list[str], linhas: list[list]) -> Path:
-    a = TMP / nome
-    pd.DataFrame(linhas, columns=cab).to_excel(a, index=False)
-    return a
-
-
-def _cart(nome: str, linhas: list[list], total: float | None) -> Path:
-    rod = ([["Total", None, None, None, total]] if total is not None else []) + [[None] * 5, [_FILTRO, None, None, None, None]]
-    return _xlsx(nome, _CAB_SI_CART, linhas + rod)
-
-
-def test_sellin_rodape_vira_gabarito_e_sai_dos_dados():
-    L = [["2026/09", "0111000001", pd.Timestamp("2026-09-10"), "0001004628", 100.5], ["2026/09", "0111000002", pd.Timestamp("2026-08-20"), "0001004629", -20.0]]
-    df, x = sellin.ler_arquivo(_cart("si_ok.xlsx", L, 80.5), "carteira")
-    assert (len(df), x["rodape"], x["gabarito"]["CARTEIRA"]) == (2, 3, 80.5)
-    assert df["COD_CLIENTE"].tolist() == ["1004628", "1004629"] and df["ANO_MES"].tolist() == ["2026-09"] * 2
-    assert x["filtros"].startswith("Filtros aplicados")
-
-
-def test_sellin_truncado_linha_estranha_e_pedido_repetido_abortam():
-    L = [["2026/09", "0111000001", pd.Timestamp("2026-09-10"), "0001004628", 100.5]]
-    assert aborta(sellin.ler_arquivo, _cart("si_trunc.xlsx", L, 999.0), "carteira")
-    assert aborta(sellin.ler_arquivo, _cart("si_estr.xlsx", L + [["Subtotal", None, None, None, 1.0]], 100.5), "carteira")
-    assert aborta(sellin.ler_arquivo, _cart("si_dup.xlsx", L + L, 201.0), "carteira")
-
-
-def test_sellin_codigo_do_vendedor_sai_do_n4_e_conferencia_aponta_diferenca():
-    cli = [["2026/09", "0001004628", "LOJA A", "A", "BH", "ADEMIR", "G (22000)", "S (2220)", "RODRIGO MATOS (128)", 10.0, 100.5, 50.0, None],
-           ["2026/09", "0001004629", "LOJA B", "B", "BH", "ADEMIR", "G (22000)", "S (2220)", "PATRICIA ALVES (135)", 10.0, None, None, None]]
-    rod = [["Total", None, None, None, None, None, None, None, None, 20.0, 100.5, 50.0, None]]
-    c, _ = sellin.ler_arquivo(_xlsx("si_cli.xlsx", _CAB_SI_CLI, cli + rod), "cliente")
-    assert c["COD_VENDEDOR"].tolist() == ["128", "135"]
-    cart, _ = sellin.ler_arquivo(_cart("si_c2.xlsx", [["2026/09", "0111000001", pd.Timestamp("2026-09-10"), "0001004628", 100.5]], 100.5), "carteira")
-    fat = pd.DataFrame({"COD_CLIENTE": ["1004628", "1004629"], "RECEITA": [50.0, 7.0]})
-    avisos, lista = sellin.conferir({"cliente": c, "carteira": cart, "faturado": fat})
-    assert len(avisos) == 1 and lista["COD_CLIENTE"].tolist() == ["1004629"]      # carteira fecha; faturado do 1004629 nao esta no cliente
-
-
-def _pasta_sellin(pasta: Path, mes: str, sufixo: str | None = None, carteira: bool = True) -> None:
-    """Os exports de um mes numa pasta, com os nomes do config + `_AAAAMM` (D-60). `sufixo` = mes do nome, quando difere."""
-    pasta.mkdir(parents=True, exist_ok=True)
-    suf = "_" + (sufixo or mes).replace("-", "")
-    nomes = {k: Path(a["arquivo"]).stem + suf + ".xlsx" for k, a in CFG["fontes"]["sellin"]["arquivos"].items()}
-    am = mes.replace("-", "/")
-    cli = [[am, "0001004628", "LOJA A", "A", "BH", "H", "G (22000)", "S (2220)", "RODRIGO MATOS (128)", 10.0, 5.0, 50.0, None]]
-    pd.DataFrame(cli + [["Total"] + [None] * 8 + [10.0, 5.0, 50.0, None]], columns=_CAB_SI_CLI).to_excel(pasta / nomes["cliente"], index=False)
-    if carteira:
-        pd.DataFrame([[am, "0111000001", pd.Timestamp(mes + "-10"), "0001004628", 5.0], ["Total", None, None, None, 5.0]], columns=_CAB_SI_CART).to_excel(pasta / nomes["carteira"], index=False)
-    fat = pd.DataFrame([[am, "0111000002", pd.Timestamp(mes + "-03"), pd.Timestamp(mes + "-05"), "0001004628", 50.0], ["Total", None, None, None, None, 50.0]],
-                       columns=["Ano mês", "Numero Pedido", "Data Pedido", "Data Faturamento", "Cód. cliente", "Receita Líquida"])
-    fat.to_excel(pasta / nomes["faturado"], index=False)
-
-
-def test_sellin_mes_no_nome_carteira_so_no_vigente_e_sem_mes_ignorado():
-    """D-60: tudo na mesma pasta, `<arquivo>_AAAAMM.xlsx`; o mes do nome tem de ser o do conteudo; carteira so no mes vigente
-    (mes sem ela = carteira vazia); arquivo sem o mes no nome e ignorado."""
-    base = TMP / "sellin_ok"
-    _pasta_sellin(base, "2026-10"); _pasta_sellin(base, "2026-09", carteira=False)
-    pd.DataFrame({"x": [1]}).to_excel(base / "Projeto Rota.xlsx", index=False)              # sem mes: ignorado (nem e lido)
-    antes = CFG["fontes"]["sellin"]["pasta"]
-    CFG["fontes"]["sellin"]["pasta"] = str(base)
-    try:
-        si = sellin.carregar(forcar=True)
-        assert sorted(si) == ["2026-09", "2026-10"] and si["2026-09"]["faturado"]["RECEITA"].sum() == 50.0
-        assert si["2026-09"]["carteira"].empty and si["2026-09"]["_sem"] == ["carteira"] and si["2026-10"]["carteira"]["CARTEIRA"].sum() == 5.0
-        assert len(sellin.todos_arquivos()) == 5 and sellin.por_mes()[1] == ["Projeto Rota.xlsx"]
-        assert sellin.conferir(si["2026-09"])[0] == []                          # carteira ausente nao vira diferenca
-        _pasta_sellin(base, "2026-07", sufixo="2026-08")                         # mes do nome diferente do conteudo aborta
-        assert aborta(sellin.carregar, True)
-    finally:
-        CFG["fontes"]["sellin"]["pasta"] = antes
-
-
+# ------------------------------------------------------------------ sell-in do BI (D-42, D-73)
 _CAB_FAT_NOVO = ["Ano mês", "Numero Pedido", "Data Pedido", "Data Faturamento", "Cód. cliente", "Desc. categoria", "Cód. material",
                  "Receita Líquida", "Peso Líquido", "Preço Médio", "Receita Líquida LY", "Peso Líquido LY", "Preço Médio LY"]
 _CAB_CART_NOVO = ["Ano mês", "Numero Pedido", "Data Pedido", "Cód. cliente", "Desc. categoria", "Cód. material",
@@ -398,6 +316,31 @@ def _fat_novo(pasta: Path, nome: str, linhas: list[list]) -> None:
 def _cart_novo(pasta: Path, nome: str, linhas: list[list]) -> None:
     tot = ["Total"] + [None] * 5 + [sum(l[6] for l in linhas), sum(l[7] for l in linhas), None]
     pd.DataFrame(linhas + [tot], columns=_CAB_CART_NOVO).to_excel(pasta / nome, index=False, sheet_name="Export")
+
+
+def _cart_rod(nome: str, linhas: list[list], total: float | None) -> Path:
+    """Carteira com o rodape do export: Total (opcional), linha em branco e 'Filtros aplicados'."""
+    a = TMP / nome
+    kg = sum(l[7] or 0 for l in linhas)
+    rod = ([["Total"] + [None] * 5 + [total, kg, None]] if total is not None else []) + [[None] * 9, ["Filtros aplicados: Tipo mercado é INTERNO"] + [None] * 8]
+    pd.DataFrame(linhas + rod, columns=_CAB_CART_NOVO).to_excel(a, index=False, sheet_name="Export")
+    return a
+
+
+def test_sellin_rodape_vira_gabarito_e_sai_dos_dados():
+    L = [["2026/09", "0111000001", pd.Timestamp("2026-09-10"), "0001004628", "BALA", "9000001", 100.5, 10.0, 10.05],
+         ["2026/09", "0111000002", pd.Timestamp("2026-08-20"), "0001004629", "BALA", "9000001", -20.0, -2.0, 10.0]]
+    df, x = sellin.ler_arquivo(_cart_rod("si_ok.xlsx", L, 80.5), "carteira")
+    assert (len(df), x["rodape"], x["gabarito"]["CARTEIRA"]) == (2, 3, 80.5)
+    assert df["COD_CLIENTE"].tolist() == ["1004628", "1004629"] and df["ANO_MES"].tolist() == ["2026-09"] * 2
+    assert x["filtros"].startswith("Filtros aplicados")
+
+
+def test_sellin_truncado_linha_estranha_e_pedido_repetido_abortam():
+    L = [["2026/09", "0111000001", pd.Timestamp("2026-09-10"), "0001004628", "BALA", "9000001", 100.5, 10.0, 10.05]]
+    assert aborta(sellin.ler_arquivo, _cart_rod("si_trunc.xlsx", L, 999.0), "carteira")
+    assert aborta(sellin.ler_arquivo, _cart_rod("si_estr.xlsx", L + [["Subtotal"] + [None] * 5 + [1.0, None, None]], 100.5), "carteira")
+    assert aborta(sellin.ler_arquivo, _cart_rod("si_dup.xlsx", L + L, 201.0), "carteira")
 
 
 def test_sellin_layout_novo_ly_em_linhas_proprias_e_carteira_pela_foto_mais_recente():
@@ -416,8 +359,8 @@ def test_sellin_layout_novo_ly_em_linhas_proprias_e_carteira_pela_foto_mais_rece
     _cart_novo(base, "Carteira_20261015.xlsx", [["2026/10", "0111000005", T_("2026-10-14"), "0001004628", "BALA", "9000001", 999.0, 99.0, 10.1]])
     _cart_novo(base, "Carteira_20261020.xlsx", [["2026/10", "0111000007", T_("2026-10-19"), "0001004628", "BALA", "9000001", 40.0, 4.0, 10.0],
                                                 ["2026/11", "0111000008", T_("2026-10-20"), "0001005555", "GOMAS", "9000002", 20.0, 1.0, 20.0]])
-    salvo = (CFG["fontes"]["sellin"]["layout"], CFG["fontes"]["sellin"]["novo"]["pasta"])
-    CFG["fontes"]["sellin"]["layout"], CFG["fontes"]["sellin"]["novo"]["pasta"] = "novo", str(base)
+    salvo = CFG["fontes"]["sellin"]["pasta"]
+    CFG["fontes"]["sellin"]["pasta"] = str(base)
     try:
         meses, ign = sellin.por_mes()
         assert sorted(meses) == ["2026-09", "2026-10"] and meses["2026-10"]["carteira"].name == "Carteira_20261020.xlsx"
@@ -429,24 +372,28 @@ def test_sellin_layout_novo_ly_em_linhas_proprias_e_carteira_pela_foto_mais_rece
         c = o["cliente"].set_index("COD_CLIENTE")
         assert (c.loc["1004628", "RECEITA"], c.loc["1004628", "RECEITA_LY"], c.loc["1004628", "CARTEIRA"], c.loc["1004628", "PESO_CARTEIRA"]) == (160.0, 80.0, 40.0, 4.0)
         assert c.loc["1009999", "RECEITA_LY"] == 30.0 and c.loc["1009999", "RECEITA"] == 0.0           # cliente so com LY entra
-        assert c["ORCADO"].isna().all() and c["COD_VENDEDOR"].isna().all() and c.loc["1005555", "CARTEIRA"] == 20.0
-        assert si["2026-09"]["_sem"] == ["carteira"] and si["2026-09"]["carteira"].empty and sellin.conferir(o)[0] == []
+        assert c["ORCADO"].isna().all() and c.loc["1005555", "CARTEIRA"] == 20.0
+        assert si["2026-09"]["_sem"] == ["carteira"] and si["2026-09"]["carteira"].empty
+        assert len(sellin.todos_arquivos()) == 3
         df, x = sellin.pedidos_entrados(si)                                      # pedido entrado sai do faturado do mes + carteira
         assert set(df["PEDIDO"]) == {"0111000000", "0111000001", "0111000007", "0111000008"} and x["pedidos"] == 4
         _fat_novo(base, "Faturado_202608.xlsx", [                                 # receita e LY na mesma linha: aborta
             ["2026/08", "0111000003", T_("2026-08-02"), T_("2026-08-03"), "0001004628", "BALA", "9000001", 50.0, 5.0, 10.0, 40.0, 4.0, 10.0]])
         assert aborta(sellin.carregar, True)
+        (base / "Faturado_202608.xlsx").unlink()
+        _fat_novo(base, "Faturado_202607.xlsx", [                                 # mes do nome diferente do conteudo: aborta
+            ["2026/08", "0111000004", T_("2026-08-02"), T_("2026-08-03"), "0001004628", "BALA", "9000001", 50.0, 5.0, 10.0, None, None, None]])
+        assert aborta(sellin.carregar, True)
     finally:
-        CFG["fontes"]["sellin"]["layout"], CFG["fontes"]["sellin"]["novo"]["pasta"] = salvo
+        CFG["fontes"]["sellin"]["pasta"] = salvo
 
 
 def test_sellin_filtros_carteira_sem_ano_mes_nao_e_diferenca():
     """D-63: a carteira (so_mes_vigente) vem sem o filtro 'Ano mês' por natureza; so essa linha sai da comparacao."""
     tm, vend = "Filtros aplicados: / Tipo mercado não é B2B", "Nome Vendedor Novo (N4) é RODRIGO MATOS (128)"
     com_mes = f"{tm} / Ano mês é 2026/10 / {vend}"
-    assert not sellin.filtros_diferentes({"cliente": com_mes, "faturado": com_mes, "carteira": f"{tm} / {vend}"})
-    assert sellin.filtros_diferentes({"cliente": com_mes, "faturado": com_mes, "carteira": f"{tm} / Nome Vendedor Novo (N4) é OUTRO (999)"})
-    assert sellin.filtros_diferentes({"cliente": com_mes, "faturado": f"{tm} / {vend}"})        # sem 'Ano mês' fora da carteira avisa
+    assert not sellin.filtros_diferentes({"faturado": com_mes, "carteira": f"{tm} / {vend}"})
+    assert sellin.filtros_diferentes({"faturado": com_mes, "carteira": f"{tm} / Nome Vendedor Novo (N4) é OUTRO (999)"})
 
 
 # ------------------------------------------------------------------ cadastro de nomes (D-38)
@@ -519,14 +466,6 @@ def test_d52_metas_tipo_desconhecido_chave_repetida_e_periodo_vazio_abortam():
     assert aborta(metas.ler_arquivo, _metas("m_tipo.xlsx", [(1, "GOMAS", p, "CAIXAS", 1.0)]))
     assert aborta(metas.ler_arquivo, _metas("m_dup.xlsx", [(1, "GOMAS", p, "VALOR (R$)", 1.0), (1, "GOMAS", p, "VALOR (R$)", 2.0)]))
     assert aborta(metas.ler_arquivo, _metas("m_per.xlsx", [(1, "GOMAS", None, "VALOR (R$)", 1.0)]))
-
-
-def test_d52_conferencia_bi_x_arquivo_so_avisa():
-    meta = pd.DataFrame({"COD_CLIENTE": ["1", "2"], "ORCADO": [100.0, 50.0]})
-    bi = pd.DataFrame({"COD_CLIENTE": ["1", "2"], "ORCADO": [100.0, 40.0]})
-    av, dif = metas.conferir_bi(meta, bi)
-    assert len(av) == 1 and dif["COD_CLIENTE"].tolist() == ["2"]
-    assert metas.conferir_bi(meta, bi.assign(ORCADO=[100.0, 50.0]))[0] == []
 
 
 if __name__ == "__main__":

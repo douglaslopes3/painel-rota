@@ -740,7 +740,7 @@ def test_p21_categorias_por_vendedor_somam_receita_kg_carteira_e_meta_sem_perder
     assert J["fat"][1] == [[1, 5, 20.0, 2.0]] and J["cart"][0] == [[1, 30.0, 2.0]] and J["cart"][1] == [[1, 6.0, 0.5]]
     assert J["orc"][0] == [[0, 150.0, 12.0]] and J["orc"][1] == [[1, 80.0, 6.0]]           # preco do budget BALA = 150 / 12 = 12,50
     assert painel._cat_da_visao(cat, {"102": 0})["fat"] == [[[1, 5, 20.0, 2.0]]]           # recorte da visao (D-05): so o vendedor dela
-    assert painel._por_categoria(L, {**si, "faturado": si["faturado"].drop(columns="PESO")}, "2026-11") is None   # layout antigo: sem kg
+    assert painel._por_categoria(L, {**si, "faturado": si["faturado"].drop(columns="PESO")}, "2026-11") is None   # faturado sem kg: sem a visao por categoria
 
 if __name__ == "__main__":
     testes =[(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]

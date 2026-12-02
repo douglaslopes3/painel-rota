@@ -20,6 +20,7 @@ D-76 (25/11, **não publicado**): cada loja do roteiro numa situação só — v
 somando o roteiro; antecipadas de semanas por vir entram na barra de antecipadas, separadas no tooltip.
 D-77 (25/11, **não publicado**): os cards Sem visita na semana, Antecipadas e Atrasadas saíram da aba Indicadores e foram para a aba Lojas do roteiro, com um card novo de Sem atendimento — fixos no mês até o dia, presencial, sem seguir os filtros da aba. Só visual; ver docs/10_DECISOES.md.
 D-78 (26/11, **publicado em 26/11 22h39**, 32 arquivos, execução `20261126-223748-1d93ac`): a carteira entra pela **previsão de faturamento** ("Ano mês" do BI): no mês só a com previsão até ele; a de meses seguintes fica fora da conta, com selo (ex.: **Dez**) na aba Lojas, linha no card de Receita e colunas no Excel (`fontes.sellin.carteira_pela_previsao`). Aba Lojas com **filtro por semana** (S1..S4) e sem o botão "Rota vencida"; dia "aguardando dados" mostra os KPIs do último dia com dados; cabeçalho separa "Faturado (BI) até" e "Carteira (BI) de".
+Em 01/12/2026: **dezembro entrou** (até a S3, D-79) e foi publicado às 23h50 (execução `20261201-234958-ccec0a`, 32 arquivos). Na mesma noite, **limpeza da pasta e layout antigo do sell-in fora do código (D-82)**: a única forma de ler o sell-in é a dos 2 exports da D-73.
 Pendências abertas em `docs/10_DECISOES.md` (P-17, P-19, P-20).
 
 ## Como rodar
@@ -28,8 +29,8 @@ Pendências abertas em `docs/10_DECISOES.md` (P-17, P-19, P-20).
 cd "C:\Users\dldsouza\OneDrive - Dori Alimentos S.A\Documentos\PAINÉIS - SCORECARDS\Painéis - Alavancas\ROTA"
 python run_rota.py            # verificar -> ingerir -> modelar -> calcular -> painel (pasta local) -> gravar curated + qualidade   (~5 s)
 python run_rota.py --forcar   # relê todas as bases ignorando o cache
-python tests/test_leitores.py # 37 testes dos leitores (não precisa de pytest)
-python tests/test_regras.py   # 33 testes das regras de visita, pedido, indicadores, sell-in e meses
+python tests/test_leitores.py # 34 testes dos leitores (não precisa de pytest)
+python tests/test_regras.py   # 41 testes das regras de visita, pedido, indicadores, sell-in e meses
 python run_rota.py --ensaio       # ensaia a publicacao em pasta local (nao toca em Paineis Comerciais)
 python run_rota.py --publicar     # publica (9 pastas + 22 de vendedores, D-70 + versao full do head em Dashboard - Full, D-65) — so com publicacao.liberada: true (D-28)
 python tests/test_publicar.py     # 14 testes: trava, tudo ou nada, copia conferida (D-39), copia extra do head (D-65) e pasta do vendedor (D-70)
@@ -43,11 +44,9 @@ Qualquer falha termina com `PIPELINE ABORTADO`, exit code 1, dizendo o arquivo, 
 |---|---|---|---|
 | `Rota/` | `Rota_AAAA-MM.xlsx`, aba `Base de Clientes` | rota planejada do mês, 1 linha por cliente: `Supervisor`, `Executivo`, `Cód. vendedor` (chave com a hierarquia, D-17), `Cód. cliente`, `canal`, `Data Rota <Mês>`, `cidade` e, opcional, `Semana de atendimento` (D-60) | 1 arquivo por mês; desde out/26 a "Agenda" do Gui adaptada pelo Douglas (D-60) |
 | `Mercanet/` | `Mercanet_AAAA-MM.csv` | timeline de check-in/check-out | extração acumulada do mês: **substituir** o arquivo do mês corrente todo dia |
-| ~~`Pedidos/`~~ | ~~`Pedidos_AAAA-MM.csv`~~ | **aposentado na D-71 (23/11/2026)**: a pasta não é mais lida; o pedido vem do BI (`SellIn/`) | — |
 | `Estrutura/` | `DePara_Estrutura_Rota.xlsx`, aba `Hierarquia` | desde a D-49 (02/10/2026) só N4 → login do Mercanet; a hierarquia N1–N4 e os nomes vêm de `../../bases compartilhadas/Hierarquia_AAAAMMDD.xlsx` (a mais recente, comum ao DN e ao Gerencial), rótulo `código - nome`; as visões saem de N1, N2 e N3 | mantido pelo Douglas / Atacado; as 22 posições com login desde 22/09 (121 = Marcelo Silva, D-43) |
-| `SellIn/Novas bases/` | `Faturado_AAAAMM.xlsx`, `Carteira_AAAAMMDD.xlsx` (D-73, layout novo: kg e LY por pedido × categoria × material) | sell-in do BI em uso desde 24/11/2026 | — |
-| `SellIn/` | `Projeto Rota_AAAAMM.xlsx`, `Projeto Rota Carteira_AAAAMM.xlsx`, `Proejto Rota Faturado_AAAAMM.xlsx` (D-60: mês no nome; sem ele o arquivo é ignorado) | sell-in do BI: cliente × mês (orçado, carteira, receita, LY), pedidos em carteira e faturado — complemento aos pedidos (D-42); alimenta o bloco de sell-in e a meta por semana (D-44, pesos em `metas_sellin`). Carteira só no mês vigente | extrair os 3 juntos todo dia e substituir os do mês |
-| `../../bases compartilhadas/` | `Metas_*.xlsx` (hoje `Metas_FY'27.xlsx`) | meta em R$ e em kg por cliente × categoria × mês, a mesma do Gerencial (o kg dá o preço por kg do budget, D-74): é o ORÇADO de cada loja da rota (D-52); o orçado do BI fica só como conferência | mantido pelo Douglas; um mês em um arquivo só |
+| `SellIn/Novas bases/` | `Faturado_AAAAMM.xlsx` (um por mês, inclusive o mês novo desde o dia 1), `Carteira_AAAAMMDD.xlsx` (foto do dia; vale a mais recente) — D-73: receita, kg e LY por pedido × categoria × material | sell-in do BI: fonte única de pedido, faturado e carteira (D-71) | extrair os 2 todo dia e substituir o do mês |
+| `../../bases compartilhadas/` | `Metas_*.xlsx` (hoje `Metas_FY'27.xlsx`) | meta em R$ e em kg por cliente × categoria × mês, a mesma do Gerencial (o kg dá o preço por kg do budget, D-74): é o ORÇADO de cada loja da rota (D-52; única fonte desde a D-82) | mantido pelo Douglas; um mês em um arquivo só |
 | `../../bases compartilhadas/` | `Estrutura de Clientes_AAAAMMDD.xlsx` (a mais recente), aba `Planilha1` | nome dos clientes (código + nome, o mesmo do Gerencial); vence o nome do Mercanet (D-38, D-51). O `Clientes_Rota.xlsx` foi aposentado em 02/10/2026 | base comum ao Gerencial; loja nova da rota sem nome nela: o log avisa |
 
 Regras de operação:
@@ -58,7 +57,7 @@ Regras de operação:
 - **Nome do arquivo = `<Fonte>_AAAA-MM` (D-48)**, para o mês corrente e para os fechados. O nome não muda o resultado; é para a
   operação saber, na pasta, qual arquivo é de qual mês.
 - **Mês fechado (D-45):** as bases do mês anterior FICAM em `bases/` com o mês no nome (`Rota_…`, `Mercanet_2026-09.csv`,
-  `Pedidos_2026-09.csv`, `SellIn/Projeto Rota_202609.xlsx` …, D-60), reextraídas uma vez no dia 5 do mês seguinte. O painel de cada usuário traz o mês
+  `SellIn/Novas bases/Faturado_202609.xlsx` …), reextraídas uma vez no dia 5 do mês seguinte. O painel de cada usuário traz o mês
   corrente e os últimos 12 meses fechados, com seletor de mês; `_versoes/` é só para versão substituída.
 - ~~A soma de `Pedidos` tem de bater com o rodapé do próprio arquivo~~ (D-71: `Pedidos` aposentado).
 
